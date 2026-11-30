@@ -65,7 +65,6 @@ export default function PersianDinnerPage() {
           <div className="relative px-6 pt-64 pb-6 text-white">
             <p className="text-xs tracking-[0.2em] opacity-80">FELICITY POP-UP · SHAB-E YALDA</p>
             <h1 className="text-2xl font-semibold mt-2 leading-snug">『{EV.title}』</h1>
-            <p className="text-[11px] opacity-70">（{EV.title_note}）</p>
             <p className="text-sm opacity-90 mt-1">{EV.title_en}</p>
           </div>
         </div>

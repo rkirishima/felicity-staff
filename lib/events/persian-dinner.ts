@@ -3,7 +3,6 @@
 export const PERSIAN_DINNER = {
   slug: 'persian-dinner',
   title: '冬至のペルシャ料理',
-  title_note: '仮称',
   title_en: 'Persian Cuisine for the Winter Solstice (Shab-e Yalda)',
   date: '2026-12-20',
   start_time: '18:00',
