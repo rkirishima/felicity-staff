@@ -3,6 +3,7 @@
 // 作るか、データの無い豆は AI が試作する。旧 roast_profiles（推定値の長文）は使わない。
 import type { RoastLevel } from '@/lib/roast-profiles'
 import { fmtSec, type RecommendedProfile } from './profile'
+import type { TuneChange, TuneErrors } from './tuner'
 
 export type RecipeStatus = 'suggested' | 'confirmed' | 'ai_draft' | 'archived'
 
@@ -23,13 +24,24 @@ export type RecipeTargets = {
   wl_hi?: number | null
 }
 
+/** 自動補正で作られた版の記録（roast_recipes.tune） */
+export type RecipeTune = {
+  from_curve_id: string
+  from_log_id: string | null
+  roasted_at: string
+  base: 'recipe' | 'actual'
+  changes: TuneChange[]
+  errors: TuneErrors
+}
+
 export type Recipe = {
   id: string
   bean_id: string
   batch_kg: number
   roast_level: RoastLevel
   status: RecipeStatus
-  source: 'best_roast' | 'ai' | 'manual'
+  /** tuned = 前の版と実際の焙煎を比べて自動補正した版 */
+  source: 'best_roast' | 'ai' | 'manual' | 'tuned'
   source_curve_id: string | null
   charge_temp_c: number | null
   drum_pct: number | null
@@ -41,6 +53,9 @@ export type Recipe = {
   confirmed_by: string | null
   confirmed_at: string | null
   updated_at: string
+  parent_id?: string | null
+  version?: number | null
+  tune?: RecipeTune | null
 }
 
 export const LEVELS: RoastLevel[] = ['light', 'city', 'medium', 'dark']
@@ -59,18 +74,47 @@ export const STATUS_LABEL: Record<RecipeStatus, { label: string; cls: string }> 
   archived: { label: '過去', cls: 'bg-stone-800 text-stone-400' },
 }
 
+export const TUNED_LABEL = { label: '自動補正', cls: 'bg-amber-900/60 text-amber-200' }
+
+/** 自動補正の版（未確認）か */
+export function isTuned(r: Pick<Recipe, 'source' | 'status'>): boolean {
+  return r.source === 'tuned' && r.status === 'suggested'
+}
+
+/** 表示用ラベル。自動補正の版は「自動補正 v3」 */
+export function recipeLabel(r: Pick<Recipe, 'source' | 'status' | 'version'>): { label: string; cls: string } {
+  if (isTuned(r)) return { label: `${TUNED_LABEL.label}${r.version ? ` v${r.version}` : ''}`, cls: TUNED_LABEL.cls }
+  return STATUS_LABEL[r.status]
+}
+
+/**
+ * 同じ組（豆×バッチ×レベル）の中での優先順位。小さいほど優先。
+ * 自動補正の版は「確定」から作った最新版なので、確定より前に出す（確定ボタンで確定に昇格できる）。
+ */
+export function recipeRank(r: Pick<Recipe, 'source' | 'status'>): number {
+  if (isTuned(r)) return -1
+  return r.status === 'confirmed' ? 0 : r.status === 'suggested' ? 1 : 2
+}
+
+/** 同じ組の中で今使うレシピ（自動補正の最新版 → 確定 → 提案 → AI試作） */
+export function activeInGroup(rows: Recipe[]): Recipe | null {
+  const live = rows.filter((r) => r.status !== 'archived')
+  return [...live].sort((a, b) => recipeRank(a) - recipeRank(b) || (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))[0] ?? null
+}
+
 /** 同じ豆の中から、指定バッチ・レベルに一番合うレシピを選ぶ。完全一致でなければ exact=false */
 export function pickRecipe(rows: Recipe[], kg: number, level: RoastLevel | ''): { recipe: Recipe; exact: boolean } | null {
   const live = rows.filter((r) => r.status !== 'archived')
   if (!live.length) return null
-  const rank = (s: RecipeStatus) => (s === 'confirmed' ? 0 : s === 'suggested' ? 1 : 2)
+  const rank = (r: Recipe) => recipeRank(r)
   const b = batchBucket(kg)
   const lv = (x: string) => LEVELS.indexOf(x as RoastLevel)
   const sorted = [...live].sort((x, y) =>
     Number(Number(x.batch_kg) !== b) - Number(Number(y.batch_kg) !== b)
     || (level ? Math.abs(lv(x.roast_level) - lv(level)) - Math.abs(lv(y.roast_level) - lv(level)) : 0)
     || Math.abs(Number(x.batch_kg) - b) - Math.abs(Number(y.batch_kg) - b)
-    || rank(x.status) - rank(y.status))
+    || rank(x) - rank(y)
+    || (y.updated_at ?? '').localeCompare(x.updated_at ?? ''))
   const recipe = sorted[0]
   return { recipe, exact: Number(recipe.batch_kg) === b && (!level || recipe.roast_level === level) }
 }
@@ -88,7 +132,7 @@ export function roastedKgRange(greenKg: number, t: RecipeTargets): { lo: number;
 export function recipeAsProfile(r: Recipe, beanName = r.bean_id): RecommendedProfile {
   const t = r.targets ?? {}
   const win = (s: number | null | undefined, w = 20) => (s == null ? null : `${fmtSec(s - w)}-${fmtSec(s + w)}`)
-  const conf = r.status === 'confirmed' ? 'measured' : r.status === 'suggested' ? 'thin' : 'trial'
+  const conf = r.status === 'confirmed' || isTuned(r) ? 'measured' : r.status === 'suggested' ? 'thin' : 'trial'
   const steps = (r.steps ?? []).map((s) => `${s.t === 0 ? '投入' : fmtSec(s.t)}${s.bt != null ? `(${s.bt}°C)` : ''}${s.gas != null ? ` ガス${s.gas}` : ''}${s.fan != null ? ` ファン${s.fan}` : ''}`).join(' → ')
   return {
     id: r.id,
@@ -118,7 +162,7 @@ export function recipeAsProfile(r: Recipe, beanName = r.bean_id): RecommendedPro
     gas_plan: steps || null,
     watchouts: r.watch,
     evidence: r.why,
-    source: r.source === 'ai' ? 'ai-draft' : 'felicity-best-roast',
+    source: r.source === 'ai' ? 'ai-draft' : r.source === 'tuned' ? 'felicity-autotune' : 'felicity-best-roast',
     confidence: conf,
     confidence_rank: conf === 'measured' ? 1 : conf === 'thin' ? 2 : 3,
   }

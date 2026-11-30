@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { X, Sparkles, RefreshCw, Coffee, AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react'
+import { X, Sparkles, RefreshCw, Coffee, AlertTriangle, CheckCircle2, Trash2, Wrench } from 'lucide-react'
 import { useIsAdmin } from '@/lib/admin-context'
 import { CurveChart } from './CurveChart'
 import { fmtSec, parseRange, parseWindow, type RecommendedProfile } from '@/lib/roast/profile'
@@ -29,6 +29,7 @@ type Detail = {
   cuppings: Cupping[]
   review: { review: Review; flags: RoastFlag[]; model: string; updated_at: string } | null
   review_stale: boolean
+  tuning: { status: 'running' | 'changed' | 'no_change' | 'skipped'; reason: string | null; changes: { text: string; why: string }[] | null; new_recipe_id: string | null; updated_at: string } | null
 }
 
 const DEFECTS = ['生焼け・草', 'ロースティ・焦げ', 'フラット・ベイクド', '酸が尖る', '渋い・えぐい', '重い・濁る']
@@ -196,6 +197,23 @@ export function RoastDetail({ logId, onClose, onChanged }: { logId: string; onCl
             </>
           )}
         </div>
+
+        {/* レシピの自動補正（この焙煎を見て、次回のレシピをどう直したか） */}
+        {d?.tuning && d.tuning.status !== 'running' && (
+          <div className="rounded-xl p-3 space-y-1.5" style={{ backgroundColor: '#1f1a12', border: '1px solid #78350f' }}>
+            <p className="text-xs font-semibold text-amber-200 tracking-wider flex items-center gap-1.5">
+              <Wrench size={13} className="text-amber-400" />
+              {d.tuning.status === 'changed' ? '次回のレシピを自動で直しました' : d.tuning.status === 'no_change' ? 'レシピはこのままでOK' : 'レシピの自動補正はしていません'}
+            </p>
+            {d.tuning.status === 'changed' && (d.tuning.changes ?? []).map((c, i) => (
+              <div key={i}>
+                <p className="text-sm font-semibold text-amber-50">{c.text}</p>
+                <p className="text-[11px] text-amber-200/70">{c.why}</p>
+              </div>
+            ))}
+            {d.tuning.status !== 'changed' && d.tuning.reason && <p className="text-[12px] text-amber-100/70">{d.tuning.reason}</p>}
+          </div>
+        )}
 
         {/* 目標との比較 */}
         {d && (

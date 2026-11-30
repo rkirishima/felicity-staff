@@ -125,6 +125,9 @@ steps は最初の行を t=0（投入時のガス・ファン・ドラム）に�
     dev_s: clamp(tg.dev_s, 30, 240), dtr_pct: clamp(tg.dtr_pct, 8, 32),
     wl_lo: clamp(tg.wl_lo, 9, 20) ?? band[0], wl_hi: clamp(tg.wl_hi, 9, 21) ?? band[1],
   }
+  // AI が分と秒を取り違えた（全部の操作が最初の1分に入る）・ドロップ後の操作を書いた試作は使わない
+  const lastT = steps[steps.length - 1].t
+  if (targets.fc_s != null && (lastT < targets.fc_s * 0.6 || (targets.drop_s != null && lastT > targets.drop_s + 30))) return null
   return {
     row: {
       bean_id: beanId,

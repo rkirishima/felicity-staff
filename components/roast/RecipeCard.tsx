@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Flame, Wind, AlertTriangle, Info, RotateCw } from 'lucide-react'
+import { Flame, Wind, AlertTriangle, Info, RotateCw, Wrench } from 'lucide-react'
 import { CurveChart } from './CurveChart'
 import { fmtSec } from '@/lib/roast/profile'
 import { ROAST_LEVEL_LABELS } from '@/lib/roast-profiles'
-import { roastedKgRange, STATUS_LABEL, type Recipe } from '@/lib/roast/recipe'
+import { isTuned, recipeLabel, roastedKgRange, type Recipe } from '@/lib/roast/recipe'
 
 type Row =
   | { kind: 'step'; t: number; bt: number | null; gas: number | null; fan: number | null; drum?: number | null; note?: string | null }
@@ -42,7 +42,9 @@ export function RecipeCard({ recipe, beanName, greenKg, exact }: { recipe: Recip
 
   const drumChanges = (recipe.steps ?? []).some((s) => s.t > 0 && s.drum != null)
   const cols = 'grid-cols-[3.2rem_3.6rem_1fr_1fr_1fr]'
-  const st = STATUS_LABEL[recipe.status]
+  const st = recipeLabel(recipe)
+  const tuneChanges = recipe.source === 'tuned' ? (recipe.tune?.changes ?? []) : []
+  const tunedFrom = recipe.tune?.roasted_at ? new Date(new Date(recipe.tune.roasted_at).getTime() + 9 * 3600e3).toISOString().slice(5, 10).replace('-', '/') : null
   const roasted = roastedKgRange(greenKg, t)
 
   return (
@@ -60,6 +62,21 @@ export function RecipeCard({ recipe, beanName, greenKg, exact }: { recipe: Recip
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           この提案の元になった焙煎には問題があります（{recipe.why?.split('が基準。')[1] ?? '評価が低い'}）。そのまま真似せず、「レシピ」タブで編集するか AI 試作を作ってください。
         </p>
+      )}
+
+      {tuneChanges.length > 0 && (
+        <div className="rounded-xl px-3 py-2.5 bg-amber-500/10 border border-amber-600/40 space-y-1">
+          <p className="text-[11px] text-amber-300 flex items-center gap-1.5">
+            <Wrench size={12} />
+            {tunedFrom ? `${tunedFrom} の焙煎を見て` : '前回の焙煎を見て'}、前の版から自動で直した所{isTuned(recipe) ? '（確定前）' : ''}
+          </p>
+          {tuneChanges.map((c, i) => (
+            <div key={i}>
+              <p className="text-sm font-semibold text-amber-50">{c.text}</p>
+              <p className="text-[11px] text-amber-200/70">{c.why}</p>
+            </div>
+          ))}
+        </div>
       )}
 
       {!exact && (

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Sparkles, RefreshCw, CheckCircle2, Archive, Pencil } from 'lucide-react'
+import { Sparkles, RefreshCw, CheckCircle2, Archive, Pencil, Undo2, Wrench } from 'lucide-react'
 import { useIsAdmin } from '@/lib/admin-context'
 import { ROAST_LEVEL_LABELS, type RoastLevel } from '@/lib/roast-profiles'
 import { fmtSec } from '@/lib/roast/profile'
-import { BATCHES, LEVELS, STATUS_LABEL, pickRecipe, type Recipe } from '@/lib/roast/recipe'
+import { BATCHES, LEVELS, activeInGroup, isTuned, pickRecipe, recipeLabel, type Recipe } from '@/lib/roast/recipe'
 import { RecipeCard } from './RecipeCard'
 import { RecipeEditor } from './RecipeEditor'
 
@@ -54,8 +54,8 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
     return m
   }, [all])
 
-  const current = (byBean.get(beanId) ?? []).filter((r) => Number(r.batch_kg) === kg && r.roast_level === level)
-    .sort((a, b) => (a.status === 'confirmed' ? -1 : b.status === 'confirmed' ? 1 : 0))[0] ?? null
+  // 自動補正の最新版 → 確定 → 提案 → AI試作 の順（焼く画面と同じ選び方）
+  const current = activeInGroup((byBean.get(beanId) ?? []).filter((r) => Number(r.batch_kg) === kg && r.roast_level === level))
 
   useEffect(() => {
     if (!beanId) return
@@ -75,12 +75,14 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
     return () => { alive = false }
   }, [beanId, kg, level, loadAll])
 
-  async function act(body: Record<string, unknown>, label: string): Promise<boolean> {
+  async function act(body: Record<string, unknown>, label: string, url = '/api/roast/recipes'): Promise<boolean> {
     setBusy(label)
     try {
-      const j = await fetch('/api/roast/recipes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())
+      const j = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())
       if (!j.ok) throw new Error(j.error)
       if (body.action === 'rebuild') toast.success(`提案を ${j.created} 件作りました（記録不完全で除外 ${j.rejected_recordings} 本）`)
+      else if (body.action === 'improve') toast.success(`${j.checked} 件のレシピを見直し、${j.changed} 件を改善しました`)
+      else if (body.action === 'revert') toast.success('1つ前の版に戻しました')
       else toast.success('保存しました')
       await loadAll()
       return true
@@ -105,6 +107,14 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
   return (
     <div className="space-y-4">
       {isAdmin && (
+        <button onClick={() => act({ action: 'improve' }, '改善', '/api/roast/tune')} disabled={!!busy}
+          className="w-full rounded-xl py-3 bg-amber-800 text-white text-sm flex items-center justify-center gap-2 disabled:opacity-50">
+          <Wrench size={15} className={busy === '改善' ? 'animate-pulse' : ''} />
+          {busy === '改善' ? '各レシピを、それで焼いた最新の焙煎で見直し中…' : '全部のレシピを最新の焙煎で見直して、改善版を作る'}
+        </button>
+      )}
+
+      {isAdmin && (
         <button onClick={() => act({ action: 'rebuild' }, '作り直し')} disabled={!!busy}
           className="w-full rounded-xl py-3 bg-stone-800 text-stone-200 text-sm flex items-center justify-center gap-2 disabled:opacity-50">
           <RefreshCw size={15} className={busy === '作り直し' ? 'animate-spin' : ''} />
@@ -124,7 +134,7 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
               <div className="flex flex-wrap gap-1 mt-1">
                 {rs.length === 0 && <span className="text-[11px] text-stone-500">レシピなし</span>}
                 {rs.map((r) => (
-                  <span key={r.id} className={`text-[11px] px-1.5 py-0.5 rounded ${STATUS_LABEL[r.status].cls}`}>
+                  <span key={r.id} className={`text-[11px] px-1.5 py-0.5 rounded ${recipeLabel(r).cls}`}>
                     {r.batch_kg}kg {ROAST_LEVEL_LABELS[r.roast_level].split(' ')[0]}
                   </span>
                 ))}
@@ -154,7 +164,13 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
               {isAdmin && current.status !== 'confirmed' && (
                 <button onClick={() => act({ action: 'confirm', id: current.id }, '確定')} disabled={!!busy}
                   className="w-full rounded-xl py-3 bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">
-                  <CheckCircle2 size={16} />このレシピで確定する
+                  <CheckCircle2 size={16} />{isTuned(current) ? 'この自動補正の版で確定する' : 'このレシピで確定する'}
+                </button>
+              )}
+              {isAdmin && isTuned(current) && (
+                <button onClick={() => act({ action: 'revert', id: current.id }, '戻す')} disabled={!!busy}
+                  className="w-full rounded-xl py-2.5 bg-stone-800 text-stone-200 text-sm flex items-center justify-center gap-2 disabled:opacity-50">
+                  <Undo2 size={14} />自動補正を取り消して、1つ前の版に戻す
                 </button>
               )}
               {isAdmin && (

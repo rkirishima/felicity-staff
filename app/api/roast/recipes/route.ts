@@ -11,7 +11,7 @@ import type { RoastLevel } from '@/lib/roast-profiles'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const COLS = 'id, bean_id, batch_kg, roast_level, status, source, source_curve_id, charge_temp_c, drum_pct, steps, targets, watch, why, score, confirmed_by, confirmed_at, updated_at'
+const COLS = 'id, bean_id, batch_kg, roast_level, status, source, source_curve_id, charge_temp_c, drum_pct, steps, targets, watch, why, score, confirmed_by, confirmed_at, updated_at, parent_id, version, tune'
 
 // GET ?bean=ID → その豆のレシピ / ?curve=ID → 基準カーブ（グラフ用）/ なし → 全豆の一覧（管理画面）
 export async function GET(request: NextRequest) {
@@ -62,14 +62,20 @@ function slim(c: Candidate) {
   }
 }
 
-/** 同じ豆×バッチ×レベルの既存行を片付ける。確定は「過去」に、提案は消す */
-async function clearGroup(sb: SupabaseClient, bean: string, kg: number, level: string, statuses: string[]) {
+/**
+ * 同じ豆×バッチ×レベルの既存行を片付ける。確定は「過去」に、提案は消す。
+ * keepTuned=true の時は自動補正の版（source='tuned' の提案）を残す（ベスト焙煎の作り直しで消さないため）
+ */
+async function clearGroup(sb: SupabaseClient, bean: string, kg: number, level: string, statuses: string[], keepTuned = false) {
   if (statuses.includes('confirmed')) {
     await sb.from('roast_recipes').update({ status: 'archived', updated_at: new Date().toISOString() })
       .eq('bean_id', bean).eq('batch_kg', kg).eq('roast_level', level).eq('status', 'confirmed')
   }
   const del = statuses.filter((s) => s !== 'confirmed')
-  if (del.length) await sb.from('roast_recipes').delete().eq('bean_id', bean).eq('batch_kg', kg).eq('roast_level', level).in('status', del)
+  if (!del.length) return
+  let q = sb.from('roast_recipes').delete().eq('bean_id', bean).eq('batch_kg', kg).eq('roast_level', level).in('status', del)
+  if (keepTuned) q = q.neq('source', 'tuned')
+  await q
 }
 
 export async function POST(request: Request) {
@@ -110,7 +116,7 @@ export async function POST(request: Request) {
       }
       for (const [k, c] of best) {
         if (confirmed.has(k)) continue
-        await clearGroup(sb, bean, c.batch_kg, c.roast_level, ['suggested'])
+        await clearGroup(sb, bean, c.batch_kg, c.roast_level, ['suggested'], true)
         const { error } = await sb.from('roast_recipes').insert(recipeRowFrom(c, 'suggested'))
         if (!error) created++
       }
@@ -162,13 +168,18 @@ export async function POST(request: Request) {
     if (clean.steps.length === 0) return Response.json({ ok: false, error: '操作の行が1つもありません' }, { status: 400 })
     const stamp = `手動編集 ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}${session?.name ? `（${session.name}）` : ''}`
     if (b.id) {
-      const { data: cur } = await sb.from('roast_recipes').select('why').eq('id', b.id).maybeSingle()
+      const { data: cur } = await sb.from('roast_recipes').select('why, bean_id, batch_kg, roast_level').eq('id', b.id).maybeSingle()
       if (!cur) return Response.json({ ok: false, error: 'not found' }, { status: 404 })
-      const base = ((cur as { why: string | null }).why ?? '').replace(/^手動編集[^。]*。\s*/, '')
+      const c = cur as { why: string | null; bean_id: string; batch_kg: number; roast_level: string }
+      const base = (c.why ?? '').replace(/^手動編集[^。]*。\s*/, '')
       const { data, error } = await sb.from('roast_recipes')
         .update({ ...clean, source: 'manual', why: `${stamp}。${base}`.slice(0, 600), updated_at: now })
         .eq('id', b.id).select(COLS).single()
       if (error) return Response.json({ ok: false, error: error.message }, { status: 500 })
+      // 手で直したら、その前の版から作った自動補正の版は古いので片付ける
+      await sb.from('roast_recipes').update({ status: 'archived', updated_at: now })
+        .eq('bean_id', c.bean_id).eq('batch_kg', c.batch_kg).eq('roast_level', c.roast_level)
+        .eq('source', 'tuned').eq('status', 'suggested').neq('id', b.id)
       return Response.json({ ok: true, recipe: data })
     }
     if (!b.bean || !b.kg || !b.level || !LEVELS.includes(b.level as RoastLevel)) return Response.json({ ok: false, error: 'bean/kg/level required' }, { status: 400 })
@@ -180,6 +191,23 @@ export async function POST(request: Request) {
     }).select(COLS).single()
     if (error) return Response.json({ ok: false, error: error.message }, { status: 500 })
     return Response.json({ ok: true, recipe: data })
+  }
+
+  if (b.action === 'revert') {
+    // 自動補正の版を取り消して、1つ前の版に戻す（前の版も自動補正なら、それを提案に戻す）
+    if (!b.id) return Response.json({ ok: false, error: 'id required' }, { status: 400 })
+    const { data: r } = await sb.from('roast_recipes').select('id, source, status, parent_id').eq('id', b.id).maybeSingle()
+    const row = r as { id: string; source: string; status: string; parent_id: string | null } | null
+    if (!row || row.source !== 'tuned') return Response.json({ ok: false, error: '自動補正の版ではありません' }, { status: 400 })
+    await sb.from('roast_recipes').update({ status: 'archived', updated_at: now }).eq('id', row.id)
+    if (row.parent_id) {
+      const { data: p } = await sb.from('roast_recipes').select('id, source, status').eq('id', row.parent_id).maybeSingle()
+      const parent = p as { id: string; source: string; status: string } | null
+      if (parent && parent.source === 'tuned' && parent.status === 'archived') {
+        await sb.from('roast_recipes').update({ status: 'suggested', updated_at: now }).eq('id', parent.id)
+      }
+    }
+    return Response.json({ ok: true })
   }
 
   if (b.action === 'archive') {

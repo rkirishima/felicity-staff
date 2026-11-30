@@ -13,9 +13,11 @@ export async function GET(request: NextRequest) {
   if (!id) return Response.json({ ok: false, error: 'id required' }, { status: 400 })
 
   const sb = createAdminClient()
-  const [ctx, { data: review }] = await Promise.all([
+  const [ctx, { data: review }, { data: tuning }] = await Promise.all([
     loadRoastContext(sb, id),
     sb.from('roast_reviews').select('review, flags, model, updated_at, curve_id').eq('roast_log_id', id).maybeSingle(),
+    // 自動補正の結果（テーブルが無い環境ではエラーになるだけで、詳細は表示できる）
+    sb.from('roast_tunings').select('status, reason, changes, new_recipe_id, updated_at').eq('roast_log_id', id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
   ])
   if (!ctx) return Response.json({ ok: false, error: 'not found' }, { status: 404 })
 
@@ -30,6 +32,7 @@ export async function GET(request: NextRequest) {
     profile: ctx.profile,
     cuppings: ctx.cuppings,
     review: review ?? null,
+    tuning: tuning ?? null,
     // レビュー作成時にはまだカーブが無かったが、今はある → 作り直しを促す
     review_stale: !!review && !review.curve_id && !!ctx.curve,
   })
