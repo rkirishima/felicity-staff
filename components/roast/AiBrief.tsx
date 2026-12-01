@@ -10,7 +10,7 @@ type Hist = {
   roasted_at: string
   green_kg: number
   weight_loss_pct: number | null
-  digest: { fc_s?: number | null; drop_s?: number | null; dtr_pct?: number | null } | null
+  digest: { fc_s?: number | null; fc_c?: number | null; drop_s?: number | null; drop_c?: number | null; dev_s?: number | null; dtr_pct?: number | null } | null
   cup: { overall: number | null } | null
   review_headline: string | null
   next_time: string | null
@@ -98,7 +98,7 @@ export function AiBrief({ beanId, greenKg, level }: { beanId: string; greenKg: n
               <span className="tabular-nums text-violet-300/70 shrink-0">{h.roasted_at.slice(5, 10)}</span>
               <span className="tabular-nums shrink-0">
                 {h.digest?.fc_s != null ? `1ハゼ${fmtSec(h.digest.fc_s)}` : ''}
-                {h.digest?.dtr_pct != null ? ` DTR${h.digest.dtr_pct}%` : ''}
+                {h.digest?.drop_c != null && h.digest?.fc_c != null ? ` +${Math.round((h.digest.drop_c - h.digest.fc_c) * 10) / 10}°C` : ''}
                 {h.weight_loss_pct != null ? ` 減${h.weight_loss_pct}%` : ''}
                 {h.cup?.overall != null ? ` ☕${h.cup.overall}` : ''}
               </span>

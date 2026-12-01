@@ -212,7 +212,7 @@ export function RecipeManager({ beans }: { beans: Bean[] }) {
                   <span className="text-xs text-stone-400 truncate flex-1">{c.probat_name ?? ''}</span>
                 </div>
                 <p className="text-xs text-stone-300 tabular-nums mt-0.5">
-                  1ハゼ {fmtSec(c.fc_s)}/{c.fc_c}°C · ドロップ {fmtSec(c.drop_s)}/{c.drop_c}°C · 発達 {fmtSec(c.dev_s)}（{c.dtr_pct}%）
+                  1ハゼ {fmtSec(c.fc_s)}/{c.fc_c}°C · ドロップ {fmtSec(c.drop_s)}/{c.drop_c}°C · 1ハゼ後 {fmtSec(c.dev_s)}{c.drop_c != null && c.fc_c != null ? ` / +${Math.round((c.drop_c - c.fc_c) * 10) / 10}°C` : ''}
                   {c.weight_loss_pct != null ? ` · 減 ${c.weight_loss_pct}%` : ''}{c.cup != null ? ` · ☕${c.cup}` : ''}
                 </p>
                 <p className="text-[11px] text-stone-500">{c.reasons.join('・')}{c.level_inferred ? '・レベル推定' : ''}</p>
