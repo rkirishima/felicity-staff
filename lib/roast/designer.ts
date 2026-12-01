@@ -25,8 +25,11 @@ const DESIGN_KNOWLEDGE = `あなたは葉山のカフェ Felicity の焙煎設�
 
 【原則（研究の要約）】
 - 目標はカーブの形より「時間」。ボトム 1:00〜1:30、黄色(150°C) 4:00〜5:30、1ハゼ 8:00〜9:30。
-- 発達時間が味を決める主な要因: 短い→果実・酸・甘さ、長い→ロースト・ナッツ・苦味。
-  浅煎りドリップ 1:00〜1:30（DTR 15〜20%）、オムニ 1:30〜2:00（18〜22%）、エスプレッソ/深煎り 2:00〜2:45（20〜25%）。
+- 発達（1ハゼ→ドロップ）は「秒数」と「1ハゼからの上げ幅（°C）」で決める。DTR（%）は目標にしない
+  （焙煎時間が変わると意味が変わり、同じDTRでも色が大きく違う。同じ豆・同じバッチの比較用の参考値）。
+  短い・上げ幅が小さい→果実・酸・甘さ、長い・上げ幅が大きい→ロースト・ナッツ・苦味。
+  浅煎りドリップ 1:00〜1:30・+7〜10°C、オムニ 1:30〜2:00・+11〜15°C、エスプレッソ/深煎り 2:00〜2:45・+16〜22°C（2ハゼは +29°C 前後・約230°C から）。
+  この窯の実績: 上げ幅 +1°C → 重量減 +0.22%。シティ +15.5°C で約15%、中 +18°C で約16%、深 +21.5°C で約16.5%。
 - RoR は1ハゼに向けてなだらかに下げる。1ハゼの瞬間の急なガス変更はクラッシュ→フリックの原因。主なガス下げは1ハゼの60〜120秒前（185〜190°C）に済ませる。
 - 重量減: 浅 11.5〜13.5% / シティ 12.5〜14.5% / 中 14〜16.5% / 深 16〜19%。
 - バッチを変える時は「黄色→1ハゼ」「1ハゼ→ドロップ」の時間を揃え、ガスとファンで合わせる。
@@ -34,7 +37,7 @@ const DESIGN_KNOWLEDGE = `あなたは葉山のカフェ Felicity の焙煎設�
 【精製・豆質による調整（2kg・ウォッシュト中密度を基準に）】
 - 高地・高密度ウォッシュト（エチオピア、グアテマラ高地）: 投入 +5〜10°C、前半しっかり、1ハゼまで熱を保つ。
 - 低密度・低地（ブラジル等）: 投入 −5°C、後半やさしく、1ハゼ前に早めにガスを下げる。焦げ・ロースト感に注意。
-- ナチュラル（高地）: 中盤のガスはやや控えめ、1ハゼ15°C前で少し押してハゼを揃える。ハゼ後に引きすぎない。DTR 18〜20%。
+- ナチュラル（高地）: 中盤のガスはやや控えめ、1ハゼ15°C前で少し押してハゼを揃える。ハゼ後に引きすぎない。同じ上げ幅でも水洗より重量減が約1%多い（+8°C で 13.0% vs 12.0%）ので、上げ幅は水洗より1〜2°C控えめに。
 - ハニー/パルプドナチュラル: 投入 0〜−10°C、前半やさしく、メイラードを伸ばしすぎない。
 - アナエロビック/長期発酵: 投入 −10〜−20°C、長くやさしく、1ハゼ前と1ハゼで熱を抜く、黄色と1ハゼでファンを開ける。色が濃く見えるので色で判断しない。1ハゼの温度幅が広い。
 - カルチャード/アナエロビック・ウォッシュト: 投入 −5〜−10°C、なだらかに下げ続ける。
@@ -100,7 +103,7 @@ export async function designRecipe(sb: SupabaseClient, beanId: string, batchKg: 
   "charge_temp_c": 数値,
   "drum_pct": 数値,
   "steps": [{ "t": 投入からの秒(整数), "bt": その時の豆温度の目安(整数 or null), "gas": ガス%(整数 or null=変更なし), "fan": ファン(整数 or null=変更なし), "drum": ドラム(整数 or null=変更なし), "note": "短い操作メモ or null" }],
-  "targets": { "tp_s": 秒, "yellow_s": 秒, "fc_s": 秒, "fc_c": 数値, "drop_s": 秒, "drop_c": 数値, "dev_s": 秒, "dtr_pct": 数値, "wl_lo": 数値, "wl_hi": 数値 },
+  "targets": { "tp_s": 秒, "yellow_s": 秒, "fc_s": 秒, "fc_c": 数値, "drop_s": 秒, "drop_c": 数値（= 1ハゼ温度 + 上げ幅）, "dev_s": 秒（1ハゼ後の時間）, "wl_lo": 数値, "wl_hi": 数値 },
   "watch": "焙煎中に一番気をつけること。60字以内。時刻・温度・ガス%を入れる",
   "why": "どの実績を土台に、何をどれだけ変えたか。100字以内"
 }
@@ -122,9 +125,14 @@ steps は最初の行を t=0（投入時のガス・ファン・ドラム）に�
     tp_s: clamp(tg.tp_s, 30, 150), yellow_s: clamp(tg.yellow_s, 150, 420),
     fc_s: clamp(tg.fc_s, 360, 720), fc_c: clamp(tg.fc_c, 190, 210),
     drop_s: clamp(tg.drop_s, 420, 840), drop_c: clamp(tg.drop_c, 195, 235),
-    dev_s: clamp(tg.dev_s, 30, 240), dtr_pct: clamp(tg.dtr_pct, 8, 32),
+    dev_s: clamp(tg.dev_s, 30, 240), dtr_pct: null,
     wl_lo: clamp(tg.wl_lo, 9, 20) ?? band[0], wl_hi: clamp(tg.wl_hi, 9, 21) ?? band[1],
   }
+  // 1ハゼ後の時間はドロップと1ハゼの差に揃え、DTR はそこから計算する（参考表示用。AI には決めさせない）
+  if (targets.fc_s != null && targets.drop_s != null && targets.drop_s > targets.fc_s) targets.dev_s = targets.drop_s - targets.fc_s
+  if (targets.dev_s != null && targets.drop_s) targets.dtr_pct = Math.round((targets.dev_s / targets.drop_s) * 1000) / 10
+  // 1ハゼからの上げ幅が現実的でない試作（+4°C 未満・+35°C 超）は使わない
+  if (targets.fc_c != null && targets.drop_c != null && (targets.drop_c - targets.fc_c < 4 || targets.drop_c - targets.fc_c > 35)) return null
   // AI が分と秒を取り違えた（全部の操作が最初の1分に入る）・ドロップ後の操作を書いた試作は使わない
   const lastT = steps[steps.length - 1].t
   if (targets.fc_s != null && (lastT < targets.fc_s * 0.6 || (targets.drop_s != null && lastT > targets.drop_s + 30))) return null

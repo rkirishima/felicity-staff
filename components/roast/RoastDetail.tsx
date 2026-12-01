@@ -143,7 +143,11 @@ export function RoastDetail({ logId, onClose, onChanged }: { logId: string; onCl
   const g = d?.digest ?? null
   const fcW = parseWindow(p?.fc_target)
   const dropW = parseWindow(p?.drop_target)
-  const dtrR = parseRange(p?.dtr_pct)
+  // 発達は「1ハゼ後の秒数」と「1ハゼからの上げ幅（°C）」で見る。DTR（%）は焙煎時間で意味が変わるので参考表示だけ
+  const mid = (w: { lo: number; hi: number } | null) => (w ? (w.lo + w.hi) / 2 : null)
+  const devTarget = mid(dropW) != null && mid(fcW) != null ? Math.round((mid(dropW) as number) - (mid(fcW) as number)) : null
+  const riseTarget = p?.drop_temp_c != null && p?.fc_temp_c != null ? Math.round((p.drop_temp_c - p.fc_temp_c) * 10) / 10 : null
+  const riseActual = g?.drop_c != null && g?.fc_c != null ? Math.round((g.drop_c - g.fc_c) * 10) / 10 : null
   const wlR = parseRange(p?.weight_loss_pct)
   const inW = (v: number | null | undefined, w: { lo: number; hi: number } | null, slack = 0) =>
     v == null || !w ? null : v >= w.lo - slack && v <= w.hi + slack
@@ -225,7 +229,9 @@ export function RoastDetail({ logId, onClose, onChanged }: { logId: string; onCl
             <Row k="150°C" actual={fmtSec(g?.dry_end_s)} target={p?.dry_end ?? '—'} ok={inW(g?.dry_end_s, parseWindow(p?.dry_end), 15)} />
             <Row k="1ハゼ" actual={`${fmtSec(g?.fc_s)}${g?.fc_c ? ` / ${g.fc_c}°` : ''}`} target={`${p?.fc_target ?? '—'}${p?.fc_temp_c ? ` / ${p.fc_temp_c}°` : ''}`} ok={inW(g?.fc_s, fcW, 10)} />
             <Row k="ドロップ" actual={`${fmtSec(g?.drop_s)}${g?.drop_c ? ` / ${g.drop_c}°` : ''}`} target={`${p?.drop_target ?? '—'}${p?.drop_temp_c ? ` / ${p.drop_temp_c}°` : ''}`} ok={inW(g?.drop_s, dropW, 10)} />
-            <Row k="DTR" actual={g?.dtr_pct != null ? `${g.dtr_pct}%` : '—'} target={p?.dtr_pct ? `${p.dtr_pct}%` : '—'} ok={inW(g?.dtr_pct, dtrR, 1)} />
+            <Row k="1ハゼ後の時間" actual={fmtSec(g?.dev_s)} target={devTarget != null ? fmtSec(devTarget) : '—'} ok={g?.dev_s != null && devTarget != null ? Math.abs(g.dev_s - devTarget) <= 15 : null} />
+            <Row k="1ハゼからの上げ幅" actual={riseActual != null ? `+${riseActual}°C` : '—'} target={riseTarget != null ? `+${riseTarget}°C` : '—'} ok={riseActual != null && riseTarget != null ? Math.abs(riseActual - riseTarget) <= 1.5 : null} />
+            <Row k="DTR（参考）" actual={g?.dtr_pct != null ? `${g.dtr_pct}%` : '—'} target={p?.dtr_pct ? `${p.dtr_pct}%` : '—'} ok={null} />
             <Row k="RoR@ドロップ" actual={g?.ror_at_drop != null ? String(g.ror_at_drop) : '—'} target={p?.ror_drop_min != null ? `${p.ror_drop_min}前後` : '—'} ok={g?.ror_at_drop != null && p?.ror_drop_min != null ? g.ror_at_drop <= p.ror_drop_min + 2 : null} />
             <Row k="重量減" actual={d.weight_loss_pct != null ? `${d.weight_loss_pct}%` : '未入力'} target={p?.weight_loss_pct ? `${p.weight_loss_pct}%` : '11〜13%(浅)'} ok={inW(d.weight_loss_pct, wlR, 0.5)} />
 

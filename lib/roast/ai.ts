@@ -16,7 +16,10 @@ const KNOWLEDGE = `あなたは葉山のカフェ「Felicity」の焙煎コー�
 - 前半が走りやすい（1分ほど早く進む傾向）。150°C到達が4分台前半なら速い。
 - 2kg はピークガス65%が基本。1kg は釜に対して少量（20%）で、プローブが豆に埋まり切らずRoRがギザつくことがある。
 - 蓄熱が大きく、1ハゼ後にガスを残すと RoR が反転（フリック）しやすい。220°C を超えると豆自身が発熱して止まりにくい。
-- 1ハゼは「かすかな音」で取る（実績平均 200.6°C ± 3）。DTR は1ハゼ開始から。
+- 1ハゼは「かすかな音」で取る（実績平均 200.6°C ± 3）。
+- 発達は「1ハゼ後の秒数」と「1ハゼからの上げ幅（ドロップ温度 − 1ハゼ温度）」で判断する。DTR（%）は目標にしない。
+  焙煎時間が変わると同じDTRでも中身が変わり、同じDTRでも色は大きく違う。同じ豆・同じバッチで「何かが動いた」と気づくための参考値。
+  この窯の実績: 上げ幅 +1°C → 重量減 +0.22%。シティ +15.5°C で約15%、中 +18°C で約16%、深 +21.5°C で約16.5%。発達の秒数は、上げ幅が同じなら重量減をほとんど変えない。
 - ガスは大きく2〜3回動かすより、小刻みに下げる方が曲線が安定する。
 
 【判断の基準（研究・実験からの要約）】
@@ -64,7 +67,7 @@ function profileLines(p: RecommendedProfile | null): string[] {
   if (!p) return ['（この豆の目標プロファイルは未登録）']
   return [
     `目標プロファイル: ${p.batch_kg}kg / ${p.use_case ?? '-'} / ${p.roast_level ?? '-'}（信頼度 ${p.confidence}）`,
-    `  投入BT ${p.charge_temp_c ?? '-'}°C, ドライエンド ${p.dry_end ?? '-'} ${p.dry_end_temp_c ?? ''}°C, 1ハゼ ${p.fc_target ?? '-'} ${p.fc_temp_c ?? ''}°C, ドロップ ${p.drop_target ?? '-'} ${p.drop_temp_c ?? '-'}°C, DTR ${p.dtr_pct ?? '-'}%, 重量減 ${p.weight_loss_pct ?? '-'}%`,
+    `  投入BT ${p.charge_temp_c ?? '-'}°C, ドライエンド ${p.dry_end ?? '-'} ${p.dry_end_temp_c ?? ''}°C, 1ハゼ ${p.fc_target ?? '-'} ${p.fc_temp_c ?? ''}°C, ドロップ ${p.drop_target ?? '-'} ${p.drop_temp_c ?? '-'}°C${p.drop_temp_c != null && p.fc_temp_c != null ? `（1ハゼから +${Math.round((p.drop_temp_c - p.fc_temp_c) * 10) / 10}°C）` : ''}, DTR(参考) ${p.dtr_pct ?? '-'}%, 重量減 ${p.weight_loss_pct ?? '-'}%`,
     `  ガス 投入${p.gas_charge_pct ?? '?'} → DE${p.gas_dry_end_pct ?? '?'} → 1ハゼ${p.gas_fc_pct ?? '?'} → ドロップ${p.gas_drop_pct ?? '?'} / ファン ${p.fan_charge_pct ?? '?'}→${p.fan_fc_pct ?? '?'}→${p.fan_drop_pct ?? '?'} / ドロップ時RoR目安 ${p.ror_drop_min ?? '-'}`,
     p.gas_plan ? `  ガスプラン: ${p.gas_plan}` : '',
     p.watchouts ? `  注意: ${p.watchouts.slice(0, 400)}` : '',
@@ -80,7 +83,7 @@ function historyLines(h: HistoryItem[]): string[] {
       `${x.green_kg}kg`,
       d ? `1ハゼ ${fmtSec(d.fc_s)}${d.fc_c ? `/${d.fc_c}°` : ''}` : '',
       d ? `ドロップ ${fmtSec(d.drop_s)}${d.drop_c ? `/${d.drop_c}°` : ''}` : '',
-      d?.dtr_pct != null ? `DTR ${d.dtr_pct}%` : '',
+      d?.dev_s != null ? `1ハゼ後 ${fmtSec(d.dev_s)}${d.drop_c != null && d.fc_c != null ? ` +${Math.round((d.drop_c - d.fc_c) * 10) / 10}°C` : ''}` : '',
       d?.ror_at_drop != null ? `RoR@drop ${d.ror_at_drop}` : '',
       x.weight_loss_pct != null ? `重量減 ${x.weight_loss_pct}%` : '',
       d?.flags?.length ? `判定[${d.flags.map((f) => f.code).join(',')}]` : '',
@@ -107,7 +110,7 @@ export async function reviewRoast(ctx: RoastContext): Promise<{ review: ReviewJs
       `ボトム ${d.tp_c ?? '-'}°C @${fmtSec(d.tp_s)}`,
       `150°C ${fmtSec(d.dry_end_s)} / 175°C ${fmtSec(d.t175_s)}`,
       `1ハゼ ${fmtSec(d.fc_s)} ${d.fc_c ?? ''}°C / ドロップ ${fmtSec(d.drop_s)} ${d.drop_c ?? ''}°C`,
-      `発達 ${fmtSec(d.dev_s)} DTR ${d.dtr_pct ?? '-'}% / メイラード ${fmtSec(d.maillard_s)}`,
+      `1ハゼ後 ${fmtSec(d.dev_s)} / 1ハゼからの上げ幅 ${d.drop_c != null && d.fc_c != null ? `+${Math.round((d.drop_c - d.fc_c) * 10) / 10}°C` : '-'} / メイラード ${fmtSec(d.maillard_s)}（DTR ${d.dtr_pct ?? '-'}% は参考）`,
       `RoR ピーク ${d.ror_peak ?? '-'} / 1ハゼ時 ${d.ror_at_fc ?? '-'} / ドロップ時 ${d.ror_at_drop ?? '-'}`,
     ].join('\n') : 'データなし',
     d?.ror_at?.length ? `RoR 30秒ごと: ${d.ror_at.map((x) => `${fmtSec(x.t)}=${x.ror}`).join(' ')}` : '',

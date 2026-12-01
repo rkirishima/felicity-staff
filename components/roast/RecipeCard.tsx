@@ -90,7 +90,7 @@ export function RecipeCard({ recipe, beanName, greenKg, exact }: { recipe: Recip
         <Big label="投入（豆温度）" value={recipe.charge_temp_c != null ? `${Math.round(recipe.charge_temp_c)}°C` : '—'} />
         <Big label="ドラム" value={recipe.drum_pct != null ? String(Math.round(recipe.drum_pct)) : '—'} sub={drumChanges ? '途中で変更あり（表を参照）' : '最後まで固定'} />
         <Big label="1ハゼ" value={fmtSec(t.fc_s)} sub={t.fc_c != null ? `${t.fc_c}°C` : undefined} />
-        <Big label="ドロップ" value={t.drop_c != null ? `${t.drop_c}°C` : '—'} sub={`${fmtSec(t.drop_s)} · 発達 ${fmtSec(t.dev_s)}${t.dtr_pct != null ? `（${t.dtr_pct}%）` : ''}`} />
+        <Big label="ドロップ" value={t.drop_c != null ? `${t.drop_c}°C` : '—'} sub={`${fmtSec(t.drop_s)} · 1ハゼ後 ${fmtSec(t.dev_s)}${t.drop_c != null && t.fc_c != null ? ` / +${Math.round((t.drop_c - t.fc_c) * 10) / 10}°C` : ''}${t.dtr_pct != null ? `（DTR ${t.dtr_pct}%）` : ''}`} />
         <Big label="重量減" value={t.wl_lo != null ? `${t.wl_lo}〜${t.wl_hi}%` : '—'} sub={roasted ? `焙煎後 ${roasted.lo.toFixed(2)}〜${roasted.hi.toFixed(2)}kg` : undefined} />
         <Big label="ボトム / 150°C" value={fmtSec(t.tp_s)} sub={`${t.tp_c != null ? `${t.tp_c}°C · ` : ''}150°C ${fmtSec(t.yellow_s)}`} />
       </div>
