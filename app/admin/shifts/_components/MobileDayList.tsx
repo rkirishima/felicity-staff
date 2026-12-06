@@ -79,7 +79,7 @@ export default function MobileDayList({ shifts, staffList, anchorDate, onChangeA
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
                   const staff = s.staff_id ? staffMap[s.staff_id] : undefined
-                  const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
+                  const { bgVar, fgVar, usesLocation } = chipColor(staff?.job_type, loc)
                   return (
                     <button
                       key={s.id}

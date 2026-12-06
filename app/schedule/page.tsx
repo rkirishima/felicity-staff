@@ -9,13 +9,15 @@ import { verifyStaffPin } from '@/app/admin/actions'
 import { ensureDbPass } from '@/lib/supabase/db-pass-client'
 import { listActiveStaff, getScheduleMonth } from '@/app/public-data/actions'
 import { LOCATION_META, SHIFT_LOCATION_OPTIONS, locationOf, type ShiftLocation } from '@/lib/shift-locations'
+import { chipColor, JOB_LABEL } from '@/lib/shifts/colors'
 import { deadlineStatusOf, monthKeyOf, type ShiftDeadlineSettings } from '@/lib/shifts/deadline'
 import { isRegularClosedDay, specialDayOf } from '@/lib/shifts/closedDays'
 import { haptic, retryOnReject } from '@/lib/utils'
 
+type JobType = 'barista' | 'kitchen' | null
 type Template = { id: string; name: string; day_type: string; start_time: string; end_time: string }
-type Shift = { id: string; staff_id: string | null; date: string; start_time: string; end_time: string; status: string; location: string | null; note: string | null; staff: { name: string } }
-type Staff = { id: string; name: string; role: string }
+type Shift = { id: string; staff_id: string | null; date: string; start_time: string; end_time: string; status: string; location: string | null; note: string | null; staff: { name: string; job_type: JobType } }
+type Staff = { id: string; name: string; role: string; job_type?: JobType }
 
 const DAYS = ['日', '月', '火', '水', '木', '金', '土']
 const TIME_OPTIONS: string[] = []
@@ -331,12 +333,15 @@ export default function SchedulePage() {
         )
       })()}
 
-      <div className="flex gap-3 mb-3 text-xs text-stone-400 flex-wrap">
+      <div className="flex gap-x-3 gap-y-1 mb-3 text-xs text-stone-400 flex-wrap">
         <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-white border-2 border-stone-800 inline-block" />今日</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-white border border-teal-400 inline-block" />土日</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-rose-200 inline-block" />祝日</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 border border-amber-600 inline-block" />募集中</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-stone-200 border border-dashed border-stone-300 inline-block" />定休日</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--job-barista-fg)' }} />バリスタ</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--job-kitchen-fg)' }} />キッチン</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--loc-kitchen-fg)' }} />🚐キッチンカー</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--loc-event-fg)' }} />🎪イベント</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 border border-amber-600 inline-block" />募集中</span>
         {!isAdmin && <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-200 border border-yellow-400 inline-block" />申請中</span>}
       </div>
 
@@ -386,12 +391,22 @@ export default function SchedulePage() {
               {special && <div className="text-[7px] text-amber-600 leading-tight truncate">{special.label}</div>}
               <div className="flex flex-wrap gap-0.5 justify-center mt-0.5">
                 {approvedShifts.slice(0,3).map((s, j) => {
-                  const n = (s.staff as any)?.name ?? ''
+                  const n = (s.staff as { name?: string } | null)?.name ?? ''
                   const isOpen = !s.staff_id
-                  const meta = LOCATION_META[locationOf(s)]
+                  const loc = locationOf(s)
+                  const { fgVar } = chipColor(s.staff?.job_type, loc)
                   return (
-                    <div key={j} className={'w-4 h-4 rounded-full flex items-center justify-center ' + (isOpen ? 'bg-amber-400 border border-amber-600' : meta.dot)}
-                      style={{ fontSize:'7px', color:'white', fontWeight:'bold' }}>
+                    <div
+                      key={j}
+                      className="w-4 h-4 rounded-full flex items-center justify-center"
+                      style={{
+                        fontSize: '7px',
+                        color: '#fff',
+                        fontWeight: 'bold',
+                        backgroundColor: isOpen ? '#FBBF24' : fgVar,
+                        border: isOpen ? '1px solid #D97706' : 'none',
+                      }}
+                    >
                       {isOpen ? '?' : (n.split(' ').pop() || n).charAt(0)}
                     </div>
                   )
@@ -432,21 +447,52 @@ export default function SchedulePage() {
                 const loc = locationOf(s)
                 const meta = LOCATION_META[loc]
                 const isOpen = !s.staff_id
+                const { bgVar, fgVar, usesLocation } = chipColor(s.staff?.job_type, loc)
+                // 行の背景: 募集中=amber / 申請中=yellow / 承認済み=職種 or 勤務地色
+                const isPending = s.status === 'pending'
+                const rowStyle: React.CSSProperties = isOpen
+                  ? {}
+                  : isPending
+                  ? {}
+                  : { backgroundColor: bgVar, color: fgVar, borderLeft: `4px solid ${fgVar}` }
+                const rowClass = isOpen
+                  ? 'bg-amber-50 border border-amber-200'
+                  : isPending
+                  ? 'bg-yellow-50 border border-yellow-200'
+                  : ''
                 return (
-                <div key={s.id} className={'flex justify-between items-center rounded-xl px-3 py-2 text-sm ' + (isOpen ? 'bg-amber-50 border border-amber-200' : s.status === 'pending' ? 'bg-yellow-50 border border-yellow-200' : loc === 'cafe' ? 'bg-stone-50' : meta.cell)}>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className={`w-2 h-2 rounded-full flex-shrink-0 ${isOpen ? 'bg-amber-400' : meta.dot}`} />
-                    <span className={isOpen ? 'text-amber-700 font-medium' : 'text-stone-700'}>
-                      {isOpen ? '🔔 募集中' : (s.staff as any)?.name}
+                <div key={s.id} className={'flex justify-between items-center rounded-xl px-3 py-2 text-sm ' + rowClass} style={rowStyle}>
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <div
+                      className="w-2 h-2 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: isOpen ? '#FBBF24' : isPending ? '#FBBF24' : fgVar }}
+                    />
+                    <span className={isOpen ? 'text-amber-700 font-medium' : isPending ? 'text-stone-700' : 'font-semibold'}>
+                      {isOpen ? '🔔 募集中' : s.staff?.name ?? ''}
                     </span>
+                    {/* 職種 or 勤務地バッジ */}
+                    {!isOpen && (usesLocation ? (
+                      <span
+                        className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                        style={{ backgroundColor: '#fff', color: fgVar, border: `1px solid ${fgVar}` }}
+                      >
+                        {meta.emoji} {meta.label}
+                      </span>
+                    ) : (
+                      s.staff?.job_type && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                          style={{ backgroundColor: '#fff', color: fgVar, border: `1px solid ${fgVar}` }}
+                        >
+                          {JOB_LABEL[s.staff.job_type]}
+                        </span>
+                      )
+                    ))}
                     {s.note && <span className="text-[10px] text-stone-500 truncate">{s.note}</span>}
-                    {loc !== 'cafe' && !isOpen && (
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${meta.badge}`}>{meta.emoji} {meta.label}</span>
-                    )}
-                    {s.status === 'pending' && <span className="ml-1 text-xs text-yellow-600">申請中</span>}
+                    {isPending && <span className="ml-1 text-xs text-yellow-600">申請中</span>}
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-stone-400">{s.start_time.slice(0,5)}〜{s.end_time.slice(0,5)}</span>
+                    <span className={isOpen || isPending ? 'text-stone-400' : 'opacity-80 tabular-nums'}>{s.start_time.slice(0,5)}〜{s.end_time.slice(0,5)}</span>
                     {!isAdmin && s.staff_id === authStaff?.id && s.status === 'approved' && (
                       <button
                         onClick={() => requestSwap(s.id)}

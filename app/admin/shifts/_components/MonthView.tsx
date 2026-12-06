@@ -193,7 +193,7 @@ export default function MonthView({
                     const loc = locationOf(s)
                     const staff = s.staff_id ? staffMap[s.staff_id] : undefined
                     const name = staff?.name.split(' ')[0] ?? (s.staffName ?? '')
-                    const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
+                    const { bgVar, fgVar, usesLocation } = chipColor(staff?.job_type, loc)
                     return (
                       <div
                         key={s.id}
@@ -226,7 +226,7 @@ export default function MonthView({
                   )}
                   {highlightHere && (() => {
                     const hiLoc = locationOf(highlightHere)
-                    const { fgVar } = chipColor(highlightStaff ?? undefined, hiLoc)
+                    const { fgVar } = chipColor(highlightStaff?.job_type, hiLoc)
                     return (
                       <div
                         className="rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-2 border-dashed"

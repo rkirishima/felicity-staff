@@ -220,7 +220,7 @@ function StaffRowCells({
                 {shifts.map((s) => {
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
-                  const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
+                  const { bgVar, fgVar, usesLocation } = chipColor(staff.job_type, loc)
                   return (
                     <button
                       key={s.id}

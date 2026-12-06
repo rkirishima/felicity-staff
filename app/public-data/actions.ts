@@ -6,19 +6,29 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadShiftDeadlineSettings, type ShiftDeadlineSettings } from '@/lib/shifts/deadline'
 
-export type PublicStaff = { id: string; name: string; role: string }
+export type PublicStaff = { id: string; name: string; role: string; job_type: 'barista' | 'kitchen' | null }
 
 /** 打刻・シフト画面の名前選択用。 */
 export async function listActiveStaff(): Promise<PublicStaff[]> {
   const sb = createAdminClient()
-  const { data } = await sb.from('staff').select('id, name, role').eq('active', true).order('name')
+  const { data } = await sb.from('staff').select('id, name, role, job_type').eq('active', true).order('name')
   return (data ?? []) as PublicStaff[]
 }
 
 export type ScheduleMonth = {
   specialDays: string[]
   templates: { id: string; name: string; day_type: string; start_time: string; end_time: string }[]
-  shifts: { id: string; staff_id: string | null; date: string; start_time: string; end_time: string; status: string; location: string | null; note: string | null; staff: { name: string } }[]
+  shifts: {
+    id: string
+    staff_id: string | null
+    date: string
+    start_time: string
+    end_time: string
+    status: string
+    location: string | null
+    note: string | null
+    staff: { name: string; job_type: 'barista' | 'kitchen' | null }
+  }[]
   deadlineSettings: ShiftDeadlineSettings
 }
 
@@ -36,15 +46,23 @@ export async function getScheduleMonth(year: number, month: number): Promise<Sch
       .lte('date', `${year}-${m}-${lastDay}`)
       .in('status', ['approved', 'pending'])
       .eq('is_draft', false),
-    sb.from('staff').select('id, name'),
+    sb.from('staff').select('id, name, job_type'),
     loadShiftDeadlineSettings(sb),
   ])
-  const nameOf: Record<string, string> = {}
-  for (const s of staff.data ?? []) nameOf[s.id as string] = s.name as string
+  const staffInfoOf: Record<string, { name: string; job_type: 'barista' | 'kitchen' | null }> = {}
+  for (const s of staff.data ?? []) {
+    staffInfoOf[s.id as string] = {
+      name: s.name as string,
+      job_type: (s.job_type as 'barista' | 'kitchen' | null) ?? null,
+    }
+  }
   return {
     specialDays: (special.data ?? []).filter((d) => d.day_type === 'weekend').map((d) => d.date as string),
     templates: (templates.data ?? []) as ScheduleMonth['templates'],
-    shifts: (shifts.data ?? []).map((sh) => ({ ...sh, staff: { name: nameOf[sh.staff_id as string] ?? '' } })) as ScheduleMonth['shifts'],
+    shifts: (shifts.data ?? []).map((sh) => ({
+      ...sh,
+      staff: staffInfoOf[sh.staff_id as string] ?? { name: '', job_type: null },
+    })) as ScheduleMonth['shifts'],
     deadlineSettings,
   }
 }

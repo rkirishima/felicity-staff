@@ -1,4 +1,5 @@
 import type { ShiftLocation } from '@/lib/shift-locations'
+export { chipColor } from '@/lib/shifts/colors'
 
 export type ShiftRow = {
   id: string
@@ -76,28 +77,3 @@ export function weekRangeLabel(start: Date): string {
   return `${y}年${sm}月${sd}日-${em}月${ed}日`
 }
 
-/**
- * シフトチップの背景/文字色を決定する。
- * - 勤務地が cafe 以外(kitchen_car / event)の場合は **勤務地色を優先** で表示する
- *   （カフェ以外の役割が一目でわかるように）
- * - cafe の場合はスタッフの職種(barista / kitchen) 色を使う
- * - いずれも該当しない場合は未設定カラーにフォールバック
- */
-export function chipColor(
-  staff: StaffRow | undefined | null,
-  location: ShiftLocation,
-): { bgVar: string; fgVar: string; usesLocation: boolean } {
-  if (location !== 'cafe') {
-    return {
-      bgVar: `var(--loc-${location}-bg)`,
-      fgVar: `var(--loc-${location}-fg)`,
-      usesLocation: true,
-    }
-  }
-  const job = staff?.job_type ?? 'unset'
-  return {
-    bgVar: `var(--job-${job}-bg)`,
-    fgVar: `var(--job-${job}-fg)`,
-    usesLocation: false,
-  }
-}

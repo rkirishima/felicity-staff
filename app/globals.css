@@ -159,19 +159,16 @@ main.dark-forms textarea::placeholder {
   -webkit-text-fill-color: #78716c !important;
 }
 
-/* シフト管理（/admin/shifts）専用のデザイントークン。
-   他のページに影響しないよう .felicity-shifts スコープに閉じ込める。 */
-.felicity-shifts {
-  font-family: var(--font-noto-jp), 'Hiragino Sans', 'Yu Gothic', system-ui, sans-serif;
-  color: #202C2A;
-
+/* シフト関連の色トークンはアプリ全体で参照できるよう :root に置く
+   (管理画面もスタッフ画面も同じ色体系で表示するため) */
+:root {
   --loc-cafe-fg: #006D65;
   --loc-cafe-bg: #DFF4EE;
   --loc-kitchen-fg: #354F90;
   --loc-kitchen-bg: #EAF0FF;
   --loc-event-fg: #724083;
   --loc-event-bg: #F4EBF8;
-  /* スタッフの職種で色分け(カレンダー等) — バリスタ=緑、キッチン=黄で視覚的に区別 */
+  /* スタッフの職種で色分け — バリスタ=緑、キッチン=黄 */
   --job-barista-fg: #15803D;
   --job-barista-bg: #DCFCE7;
   --job-kitchen-fg: #A16207;
@@ -182,6 +179,14 @@ main.dark-forms textarea::placeholder {
   --short-bg: #FFF4DD;
   --overlap-fg: #A32936;
   --overlap-bg: #FDECEF;
+}
+
+/* シフト管理（/admin/shifts）専用の見た目トークン。
+   フォントや surface 色は他ページへ影響しないようスコープに閉じ込める。 */
+.felicity-shifts {
+  font-family: var(--font-noto-jp), 'Hiragino Sans', 'Yu Gothic', system-ui, sans-serif;
+  color: #202C2A;
+
   --brand-ink: #202C2A;
   --brand-accent: #006D65;
   --brand-accent-soft: #DFF4EE;
