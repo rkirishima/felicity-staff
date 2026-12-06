@@ -158,3 +158,105 @@ main.dark-forms textarea::placeholder {
   color: #78716c !important;
   -webkit-text-fill-color: #78716c !important;
 }
+
+/* シフト管理（/admin/shifts）専用のデザイントークン。
+   他のページに影響しないよう .felicity-shifts スコープに閉じ込める。 */
+.felicity-shifts {
+  font-family: var(--font-noto-jp), 'Hiragino Sans', 'Yu Gothic', system-ui, sans-serif;
+  color: #202C2A;
+
+  --loc-cafe-fg: #006D65;
+  --loc-cafe-bg: #DFF4EE;
+  --loc-kitchen-fg: #354F90;
+  --loc-kitchen-bg: #EAF0FF;
+  --loc-event-fg: #724083;
+  --loc-event-bg: #F4EBF8;
+  --short-fg: #855000;
+  --short-bg: #FFF4DD;
+  --overlap-fg: #A32936;
+  --overlap-bg: #FDECEF;
+  --brand-ink: #202C2A;
+  --brand-accent: #006D65;
+  --brand-accent-soft: #DFF4EE;
+  --surface: #ffffff;
+  --surface-muted: #F5F7F7;
+  --border-soft: #E6ECEB;
+}
+
+.felicity-shifts .tabular-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.felicity-shifts .loc-cafe {
+  background-color: var(--loc-cafe-bg);
+  color: var(--loc-cafe-fg);
+}
+.felicity-shifts .loc-kitchen_car {
+  background-color: var(--loc-kitchen-bg);
+  color: var(--loc-kitchen-fg);
+}
+.felicity-shifts .loc-event {
+  background-color: var(--loc-event-bg);
+  color: var(--loc-event-fg);
+}
+.felicity-shifts .bar-cafe { background-color: var(--loc-cafe-fg); }
+.felicity-shifts .bar-kitchen_car { background-color: var(--loc-kitchen-fg); }
+.felicity-shifts .bar-event { background-color: var(--loc-event-fg); }
+
+.felicity-shifts .shortage {
+  background-color: var(--short-bg);
+  color: var(--short-fg);
+}
+.felicity-shifts .overlap {
+  background-color: var(--overlap-bg);
+  color: var(--overlap-fg);
+}
+
+/* 週間表の sticky 用 */
+.felicity-shifts .week-grid {
+  display: grid;
+  grid-template-columns: 112px repeat(7, minmax(120px, 1fr));
+}
+.felicity-shifts .week-grid > .cell {
+  border-right: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface);
+  min-height: 72px;
+  padding: 6px 6px;
+}
+.felicity-shifts .week-grid > .cell.header {
+  background: var(--surface-muted);
+  font-weight: 600;
+  text-align: center;
+  padding: 10px 6px;
+  min-height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.felicity-shifts .week-grid > .cell.name {
+  background: var(--surface);
+  font-weight: 600;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+}
+.felicity-shifts .week-grid > .cell.corner {
+  background: var(--surface-muted);
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+}
+.felicity-shifts .week-grid > .cell.weekend-col {
+  background: var(--surface-muted);
+}
+.felicity-shifts .week-grid > .cell.selected {
+  background: var(--brand-accent-soft);
+}
+.felicity-shifts .week-grid > .cell.off {
+  background: repeating-linear-gradient(135deg, #F3F4F4 0 6px, #ECEEEE 6px 12px);
+}
+

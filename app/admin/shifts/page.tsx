@@ -1,6 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic'
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
@@ -9,6 +9,20 @@ import { LOCATION_META, SHIFT_LOCATION_OPTIONS, locationOf, type ShiftLocation }
 import { loadShiftDeadlineSettings, saveShiftDeadline, saveLateAllow, deadlineStatusOf, type ShiftDeadlineSettings } from '@/lib/shifts/deadline'
 import { isRegularClosedDay, specialDayOf } from '@/lib/shifts/closedDays'
 import { getHolidaysOf } from 'japanese-holidays'
+import WeekView from './_components/WeekView'
+import ShiftEditDialog from './_components/ShiftEditDialog'
+import AiBulkDialog from './_components/AiBulkDialog'
+import DayDetailPanel from './_components/DayDetailPanel'
+import RequiredHeadcountSettings from './_components/RequiredHeadcountSettings'
+import PublishReviewDialog from './_components/PublishReviewDialog'
+import MobileDayList from './_components/MobileDayList'
+import CloneWeekDialog from './_components/CloneWeekDialog'
+import PayrollProjectionPanel from './_components/PayrollProjectionPanel'
+import ChangeHistoryDialog from './_components/ChangeHistoryDialog'
+import SwapRequestsPanel from './_components/SwapRequestsPanel'
+import type { AttendanceRow } from '@/lib/shifts/timeclock'
+import { startOfWeek, addDays, fmtDate, type ShiftRow } from './_components/shiftUtils'
+import type { RequiredHeadcountRow } from '@/lib/shifts/shortage'
 
 const MONTHS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月']
 const DAYS = ['日','月','火','水','木','金','土']
@@ -34,7 +48,17 @@ function classifyDayType(d: Date, dateStr: string, specialDays: string[], holida
 
 export default function AdminShiftsPage() {
   const [tab, setTab] = useState<'calendar' | 'requests'>('calendar')
+  const [viewMode, setViewMode] = useState<'week' | 'list' | 'month'>('week')
   const [viewMonth, setViewMonth] = useState(new Date())
+  const [weekAnchor, setWeekAnchor] = useState<Date>(() => startOfWeek(new Date()))
+  const [listAnchor, setListAnchor] = useState<Date>(() => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    return d
+  })
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  )
   const [shifts, setShifts] = useState<any[]>([])
   const [pending, setPending] = useState<any[]>([])
   const [staffList, setStaffList] = useState<any[]>([])
@@ -44,6 +68,22 @@ export default function AdminShiftsPage() {
   const [addEnd, setAddEnd] = useState('')
   const [addLocation, setAddLocation] = useState<ShiftLocation>('cafe')
   const [loading, setLoading] = useState(false)
+  // 週間グリッドの編集ダイアログ
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogInitial, setDialogInitial] = useState<{ shift?: ShiftRow; staffId?: string; date?: string } | null>(null)
+  // 必要人数ルールと設定モーダル
+  const [rules, setRules] = useState<RequiredHeadcountRow[]>([])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  // AI一括ダイアログ
+  const [aiBulkOpen, setAiBulkOpen] = useState(false)
+  // 公開前の確認ダイアログ
+  const [publishOpen, setPublishOpen] = useState(false)
+  // 前週コピーダイアログ
+  const [cloneOpen, setCloneOpen] = useState(false)
+  // 変更履歴ダイアログ
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // 打刻実績（週間/リストの不足検知と差分表示用）
+  const [attendance, setAttendance] = useState<AttendanceRow[]>([])
   // キッチンカー一括登録（日ごとに担当・時間を変えられる）
   type BulkRow = {
     id: string
@@ -76,12 +116,48 @@ export default function AdminShiftsPage() {
 
   useEffect(() => {
     if (!getAdminSession()) { router.replace('/admin'); return }
-    supabase.from('staff').select('id, name, role')
+    supabase.from('staff').select('id, name, role, hourly_rate, skill')
       .eq('active', true).not('role', 'in', '("accountant")')
       .order('name').then(({ data }) => setStaffList(data ?? []))
   }, [])
 
-  useEffect(() => { loadShifts(); loadPending(); loadDeadlines(); loadTemplateData() }, [viewMonth])
+  // Respond to viewport changes and default to the list view on phones.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const handler = () => setIsDesktop(mq.matches)
+    handler()
+    mq.addEventListener('change', handler)
+    return () => mq.removeEventListener('change', handler)
+  }, [])
+
+  // One-time default: mobile users land on list, desktop on week.
+  const defaultedViewModeRef = useRef(false)
+  useEffect(() => {
+    if (defaultedViewModeRef.current) return
+    defaultedViewModeRef.current = true
+    if (!isDesktop) setViewMode('list')
+  }, [isDesktop])
+
+  useEffect(() => { loadShifts(); loadPending(); loadDeadlines(); loadTemplateData(); loadRules() }, [viewMonth, viewMode, weekAnchor, listAnchor])
+
+  async function loadRules() {
+    const { data, error } = await supabase
+      .from('shift_required_headcount')
+      .select('id, location, day_type, override_date, start_time, end_time, required_count, required_skill, note')
+    if (error) { console.error(error); return }
+    setRules((data ?? []) as RequiredHeadcountRow[])
+  }
+
+  async function loadAttendance(from: string, to: string) {
+    const { data, error } = await supabase
+      .from('attendance')
+      .select('id, staff_id, date, clock_in, clock_out, shift_id')
+      .gte('date', from)
+      .lte('date', to)
+    if (error) { console.error(error); return }
+    setAttendance((data ?? []) as AttendanceRow[])
+  }
 
   async function loadTemplateData() {
     const yy = viewMonth.getFullYear()
@@ -163,16 +239,27 @@ export default function AdminShiftsPage() {
   }
 
   async function loadShifts() {
-    const y = viewMonth.getFullYear()
-    const m = String(viewMonth.getMonth() + 1).padStart(2,'0')
-    const last = new Date(y, viewMonth.getMonth() + 1, 0).getDate()
+    // 週間 / リスト / 月間で読み込み範囲を切り替え。同じ shifts 配列に反映。
+    let from: string, to: string
+    if (viewMode === 'week') {
+      from = fmtDate(weekAnchor)
+      to = fmtDate(addDays(weekAnchor, 6))
+    } else if (viewMode === 'list') {
+      from = fmtDate(listAnchor)
+      to = fmtDate(addDays(listAnchor, 20))
+    } else {
+      const y = viewMonth.getFullYear()
+      const m = String(viewMonth.getMonth() + 1).padStart(2,'0')
+      const last = new Date(y, viewMonth.getMonth() + 1, 0).getDate()
+      from = `${y}-${m}-01`
+      to = `${y}-${m}-${last}`
+    }
     const { data, error } = await supabase.from('shifts')
-      .select('id, staff_id, date, start_time, end_time, status, location, note')
-      .gte('date', `${y}-${m}-01`)
-      .lte('date', `${y}-${m}-${last}`)
+      .select('id, staff_id, date, start_time, end_time, status, location, note, is_draft')
+      .gte('date', from)
+      .lte('date', to)
       .order('date')
     if (error) { console.error(error); return }
-    // staffの名前を取得
     const { data: staffData } = await supabase.from('staff').select('id, name')
     const staffMap: Record<string, string> = {}
     ;(staffData ?? []).forEach((s: any) => { staffMap[s.id] = s.name })
@@ -181,6 +268,7 @@ export default function AdminShiftsPage() {
       staffName: sh.staff_id ? (staffMap[sh.staff_id] ?? '') : '募集中',
       isOpen: !sh.staff_id,
     })))
+    await loadAttendance(from, to)
   }
 
   async function loadPending() {
@@ -449,10 +537,13 @@ export default function AdminShiftsPage() {
   const cells = [...Array(firstDay).fill(null), ...Array.from({length: daysInMonth}, (_,i) => i+1)]
 
   return (
-    <main className="min-h-screen p-4 max-w-lg mx-auto pb-24" style={{ backgroundColor: '#F5F0E8' }}>
+    <main
+      className={`felicity-shifts min-h-screen p-4 pb-24 mx-auto ${tab === 'calendar' && viewMode === 'week' ? 'max-w-7xl' : 'max-w-lg'}`}
+      style={{ backgroundColor: '#F5F0E8', paddingBottom: 'calc(env(safe-area-inset-bottom) + 96px)' }}
+    >
       <div className="flex items-center gap-3 mb-4">
         <button onClick={() => router.push('/admin')} className="text-stone-400 text-lg">←</button>
-        <h1 className="text-lg font-bold tracking-widest text-stone-800">シフト管理</h1>
+        <h1 className="text-lg font-bold tracking-widest" style={{ color: 'var(--brand-ink)' }}>シフト管理</h1>
       </div>
 
       <div className="flex gap-2 mb-4">
@@ -473,6 +564,114 @@ export default function AdminShiftsPage() {
 
       {tab === 'calendar' && (
         <>
+          {/* ビュー切り替え: PC は 週間/月間、モバイルは リスト/月間 */}
+          <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+            <div className="inline-flex items-center rounded-xl bg-stone-100 p-1">
+              {isDesktop ? (
+                <button
+                  onClick={() => setViewMode('week')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${viewMode === 'week' ? 'bg-white shadow-sm' : 'text-stone-500'}`}
+                  style={viewMode === 'week' ? { color: 'var(--brand-accent)' } : undefined}
+                >
+                  週間
+                </button>
+              ) : (
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${viewMode === 'list' ? 'bg-white shadow-sm' : 'text-stone-500'}`}
+                  style={viewMode === 'list' ? { color: 'var(--brand-accent)' } : undefined}
+                >
+                  リスト
+                </button>
+              )}
+              <button
+                onClick={() => setViewMode('month')}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${viewMode === 'month' ? 'bg-white shadow-sm' : 'text-stone-500'}`}
+                style={viewMode === 'month' ? { color: 'var(--brand-accent)' } : undefined}
+              >
+                月間
+              </button>
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                onClick={() => setHistoryOpen(true)}
+                className="px-3 py-2 rounded-xl text-sm font-semibold border-2 border-stone-200 bg-white text-stone-700"
+              >
+                履歴
+              </button>
+              {(() => {
+                const draftCount = (shifts as ShiftRow[]).filter((s) => s.is_draft).length
+                return (
+                  <button
+                    onClick={() => setPublishOpen(true)}
+                    disabled={draftCount === 0}
+                    className="px-3 py-2 rounded-xl text-sm font-semibold border-2 border-stone-200 bg-white text-stone-700 disabled:opacity-50 flex items-center gap-1"
+                  >
+                    下書き
+                    {draftCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full text-white text-xs" style={{ backgroundColor: 'var(--brand-accent)' }}>
+                        {draftCount}
+                      </span>
+                    )}
+                  </button>
+                )
+              })()}
+              <button
+                onClick={() => setAiBulkOpen(true)}
+                className="px-4 py-2 text-white rounded-xl text-sm font-semibold flex items-center gap-1"
+                style={{ backgroundColor: 'var(--brand-accent)' }}
+              >
+                <span className="text-base leading-none">＋</span> シフトを追加
+              </button>
+            </div>
+          </div>
+
+          {viewMode === 'list' && (
+            <MobileDayList
+              shifts={shifts as ShiftRow[]}
+              staffList={staffList}
+              anchorDate={listAnchor}
+              onChangeAnchor={setListAnchor}
+              onEdit={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
+              onAdd={() => setAiBulkOpen(true)}
+            />
+          )}
+
+          {viewMode === 'week' && (
+            <>
+              <WeekView
+                weekAnchor={weekAnchor}
+                onChangeWeek={(d) => { setWeekAnchor(d); setViewMonth(new Date(d)) }}
+                staffList={staffList}
+                shifts={shifts as ShiftRow[]}
+                onAddAt={(staffId, date) => { setDialogInitial({ staffId, date }); setDialogOpen(true) }}
+                onEdit={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
+                onClonePrevWeek={() => setCloneOpen(true)}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
+              {selectedDate && (
+                <div className="mt-4">
+                  <DayDetailPanel
+                    date={selectedDate}
+                    shifts={shifts as ShiftRow[]}
+                    pending={pending as ShiftRow[]}
+                    staffList={staffList}
+                    rules={rules}
+                    specialBusinessDays={specialDays}
+                    attendance={attendance}
+                    onOpenSettings={() => setSettingsOpen(true)}
+                    onCandidatePicked={() => { loadShifts() }}
+                  />
+                </div>
+              )}
+              <div className="mt-4">
+                <PayrollProjectionPanel weekAnchor={weekAnchor} staffList={staffList} shifts={shifts as ShiftRow[]} />
+              </div>
+            </>
+          )}
+
+          {viewMode === 'month' && <>
           {/* 月移動 */}
           <div className="flex items-center justify-between mb-3">
             <button onClick={() => setViewMonth(new Date(y, m-1))} className="text-stone-400 px-3 py-1">←</button>
@@ -693,6 +892,7 @@ export default function AdminShiftsPage() {
               </div>
             )}
           </div>
+          </>}
         </>
       )}
 
@@ -707,6 +907,9 @@ export default function AdminShiftsPage() {
         const dStatus = deadlineStatusOf(mk, deadlineSettings, today)
         return (
         <div className="space-y-3">
+          {/* 交代依頼（上部に目立たせる） */}
+          <SwapRequestsPanel staffList={staffList} onChanged={() => { loadShifts() }} />
+
           {/* 申請受付の締切 */}
           <div className="bg-white rounded-2xl shadow-sm p-4">
             <p className="font-medium text-stone-800 text-sm">📅 {m + 1}月の申請受付締切</p>
@@ -829,6 +1032,51 @@ export default function AdminShiftsPage() {
         </div>
         )
       })()}
+
+      <ShiftEditDialog
+        open={dialogOpen}
+        onClose={() => { setDialogOpen(false); setDialogInitial(null) }}
+        onSaved={() => { loadShifts() }}
+        staffList={staffList}
+        initial={dialogInitial ?? undefined}
+      />
+
+      <RequiredHeadcountSettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onChanged={() => loadRules()}
+      />
+
+      <AiBulkDialog
+        open={aiBulkOpen}
+        onClose={() => setAiBulkOpen(false)}
+        onSaved={() => loadShifts()}
+        staffList={staffList}
+        existingShifts={shifts as ShiftRow[]}
+        defaultDate={selectedDate ?? fmtDate(new Date())}
+      />
+
+      <PublishReviewDialog
+        open={publishOpen}
+        onClose={() => setPublishOpen(false)}
+        onPublished={() => loadShifts()}
+        staffList={staffList}
+      />
+
+      <CloneWeekDialog
+        open={cloneOpen}
+        onClose={() => setCloneOpen(false)}
+        onDone={() => loadShifts()}
+        targetWeekStart={weekAnchor}
+        staffList={staffList}
+      />
+
+      <ChangeHistoryDialog
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        onRestored={() => loadShifts()}
+        staffList={staffList}
+      />
     </main>
   )
 }

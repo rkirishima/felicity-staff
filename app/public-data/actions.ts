@@ -30,10 +30,12 @@ export async function getScheduleMonth(year: number, month: number): Promise<Sch
   const [special, templates, shifts, staff, deadlineSettings] = await Promise.all([
     sb.from('special_business_days').select('date, day_type'),
     sb.from('shift_templates').select('id, name, day_type, start_time, end_time').order('day_type'),
+    // Hide drafts from the staff-facing schedule view.
     sb.from('shifts').select('id, staff_id, date, start_time, end_time, status, location, note')
       .gte('date', `${year}-${m}-01`)
       .lte('date', `${year}-${m}-${lastDay}`)
-      .in('status', ['approved', 'pending']),
+      .in('status', ['approved', 'pending'])
+      .eq('is_draft', false),
     sb.from('staff').select('id, name'),
     loadShiftDeadlineSettings(sb),
   ])

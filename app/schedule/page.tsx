@@ -101,6 +101,8 @@ export default function SchedulePage() {
 
   // ログイン前でも見られるよう、月のシフト表はサーバー経由で読む
   function loadShifts() {
+    // getScheduleMonth (server action) handles the is_draft=false filter so
+    // staff never see admin-only drafts.
     retryOnReject(() => getScheduleMonth(viewMonth.getFullYear(), viewMonth.getMonth() + 1))
       .then(d => {
         setSpecialDays(d.specialDays)
@@ -151,6 +153,23 @@ export default function SchedulePage() {
     if (error) { toast.error('削除失敗'); return }
     toast.success('削除しました')
     loadShifts()
+  }
+
+  async function requestSwap(shiftId: string) {
+    const shift = shifts.find(s => s.id === shiftId)
+    if (!shift || !authStaff) return
+    if (shift.staff_id !== authStaff.id) {
+      toast.error('自分のシフトのみ依頼できます')
+      return
+    }
+    const reason = prompt('交代をお願いする理由を書いてください（任意）', '') ?? ''
+    const { error } = await supabase.from('shift_swap_requests').insert({
+      shift_id: shiftId,
+      requester_staff_id: authStaff.id,
+      reason: reason.trim() || null,
+    })
+    if (error) { toast.error('依頼失敗: ' + error.message); return }
+    toast.success('交代依頼を送りました。桐島さんに通知されます 🙏')
   }
 
   async function submitShift() {
@@ -428,6 +447,15 @@ export default function SchedulePage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-stone-400">{s.start_time.slice(0,5)}〜{s.end_time.slice(0,5)}</span>
+                    {!isAdmin && s.staff_id === authStaff?.id && s.status === 'approved' && (
+                      <button
+                        onClick={() => requestSwap(s.id)}
+                        title="交代を依頼"
+                        className="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200"
+                      >
+                        交代依頼
+                      </button>
+                    )}
                     {(isAdmin || (s.staff_id === authStaff?.id && s.status === 'pending')) && (
                       <button onClick={() => deleteShift(s.id)}
                         title={isAdmin ? '削除' : '申請を取消'}
