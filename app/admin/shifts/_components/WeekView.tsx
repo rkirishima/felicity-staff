@@ -1,7 +1,7 @@
 'use client'
 import { useMemo } from 'react'
 import { LOCATION_META, locationOf } from '@/lib/shift-locations'
-import { addDays, DOW_JA, fmtDate, fmtTime, type ShiftRow, type StaffRow, weekRangeLabel } from './shiftUtils'
+import { addDays, chipColor, DOW_JA, fmtDate, fmtTime, type ShiftRow, type StaffRow, weekRangeLabel } from './shiftUtils'
 
 type Props = {
   weekAnchor: Date
@@ -154,18 +154,12 @@ export default function WeekView({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-stone-500">
-        <div className="flex items-center gap-2">
-          <span className="text-stone-400">背景:</span>
-          <JobSwatch jobKey="barista" label="バリスタ" />
-          <JobSwatch jobKey="kitchen" label="キッチン" />
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-stone-400">左線:</span>
-          <LegendSwatch locKey="cafe" label="カフェ" />
-          <LegendSwatch locKey="kitchen_car" label="キッチンカー" />
-          <LegendSwatch locKey="event" label="イベント" />
-        </div>
+      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-stone-500">
+        <JobSwatch jobKey="barista" label="バリスタ" />
+        <JobSwatch jobKey="kitchen" label="キッチン" />
+        <LocFillSwatch locKey="kitchen_car" label="キッチンカー" />
+        <LocFillSwatch locKey="event" label="イベント" />
+        <span className="text-[10px] text-stone-400">※キッチンカー・イベントは勤務地色で優先表示</span>
         <span className="ml-auto">空欄をクリックして勤務を追加</span>
       </div>
     </div>
@@ -226,17 +220,19 @@ function StaffRowCells({
                 {shifts.map((s) => {
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
-                  const job = staff.job_type ?? 'unset'
+                  const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
                   return (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => onEdit(s)}
-                      className={`text-left px-1.5 py-1 rounded-md border-l-4 bar-${loc} transition-colors hover:brightness-95`}
+                      className={`text-left px-1.5 py-1 rounded-md border-l-4 transition-colors hover:brightness-95`}
                       style={{
-                        backgroundColor: `var(--job-${job}-bg)`,
-                        color: `var(--job-${job}-fg)`,
-                        borderLeftColor: `var(--loc-${loc}-fg)`,
+                        backgroundColor: bgVar,
+                        color: fgVar,
+                        borderLeftColor: fgVar,
+                        boxShadow: usesLocation ? `inset 0 0 0 1px ${fgVar}` : undefined,
+                        fontWeight: usesLocation ? 600 : undefined,
                       }}
                     >
                       <div className="text-xs font-semibold tabular-num">
@@ -266,12 +262,12 @@ function StaffRowCells({
   )
 }
 
-function LegendSwatch({ locKey, label }: { locKey: 'cafe' | 'kitchen_car' | 'event'; label: string }) {
+function LocFillSwatch({ locKey, label }: { locKey: 'kitchen_car' | 'event'; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
-        className="inline-block w-3 h-3 rounded-sm"
-        style={{ backgroundColor: `var(--loc-${locKey}-fg)` }}
+        className="inline-block w-3 h-3 rounded-sm border"
+        style={{ backgroundColor: `var(--loc-${locKey}-bg)`, borderColor: `var(--loc-${locKey}-fg)` }}
       />
       {label}
     </span>

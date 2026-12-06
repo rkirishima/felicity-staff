@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LOCATION_META, locationOf } from '@/lib/shift-locations'
-import { addDays, DOW_JA, fmtDate, fmtTime, type ShiftRow, type StaffRow } from './shiftUtils'
+import { addDays, chipColor, DOW_JA, fmtDate, fmtTime, type ShiftRow, type StaffRow } from './shiftUtils'
 
 type Props = {
   shifts: ShiftRow[]
@@ -79,7 +79,7 @@ export default function MobileDayList({ shifts, staffList, anchorDate, onChangeA
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
                   const staff = s.staff_id ? staffMap[s.staff_id] : undefined
-                  const job = staff?.job_type ?? 'unset'
+                  const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
                   return (
                     <button
                       key={s.id}
@@ -88,28 +88,43 @@ export default function MobileDayList({ shifts, staffList, anchorDate, onChangeA
                       className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-stone-50"
                       style={{
                         minHeight: 56,
-                        borderLeft: `4px solid var(--job-${job}-fg)`,
+                        borderLeft: `${usesLocation ? 6 : 4}px solid ${fgVar}`,
                       }}
                     >
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-semibold truncate">{staff?.name ?? s.staffName ?? '担当未定'}</span>
-                          {staff?.job_type && (
+                          {/* カフェ以外は勤務地バッジを目立たせる */}
+                          {usesLocation ? (
                             <span
-                              className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                              className="text-[10px] px-1.5 py-0.5 rounded font-semibold"
                               style={{
-                                backgroundColor: `var(--job-${job}-bg)`,
-                                color: `var(--job-${job}-fg)`,
+                                backgroundColor: bgVar,
+                                color: fgVar,
                               }}
                             >
-                              {staff.job_type === 'barista' ? 'バリスタ' : 'キッチン'}
+                              {meta.label}
                             </span>
+                          ) : (
+                            staff?.job_type && (
+                              <span
+                                className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                                style={{
+                                  backgroundColor: bgVar,
+                                  color: fgVar,
+                                }}
+                              >
+                                {staff.job_type === 'barista' ? 'バリスタ' : 'キッチン'}
+                              </span>
+                            )
                           )}
                           {s.is_draft && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200 text-stone-600">下書き</span>
                           )}
                         </div>
-                        <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-1 loc-${loc}`}>{meta.label}</span>
+                        {!usesLocation && (
+                          <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-1 loc-${loc}`}>{meta.label}</span>
+                        )}
                       </div>
                       <div className="tabular-num text-[17px] font-semibold flex-shrink-0">
                         {fmtTime(s.start_time)}–{fmtTime(s.end_time)}

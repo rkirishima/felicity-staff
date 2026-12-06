@@ -731,27 +731,24 @@ export default function AdminShiftsPage() {
               >
                 今日
               </button>
-              <div className="ml-auto flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-stone-600">
-                <div className="inline-flex items-center gap-2">
-                  <span className="text-stone-400">背景:</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-barista-bg)', borderColor: 'var(--job-barista-fg)' }} />
-                    バリスタ
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-kitchen-bg)', borderColor: 'var(--job-kitchen-fg)' }} />
-                    キッチン
-                  </span>
-                </div>
-                <div className="inline-flex items-center gap-2">
-                  <span className="text-stone-400">左線:</span>
-                  {SHIFT_LOCATION_OPTIONS.map((loc) => (
-                    <span key={loc} className="inline-flex items-center gap-1.5">
-                      <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: `var(--loc-${loc}-fg)` }} />
-                      {LOCATION_META[loc].label}
-                    </span>
-                  ))}
-                </div>
+              <div className="ml-auto flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-stone-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-barista-bg)', borderColor: 'var(--job-barista-fg)' }} />
+                  バリスタ
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-kitchen-bg)', borderColor: 'var(--job-kitchen-fg)' }} />
+                  キッチン
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--loc-kitchen-bg)', borderColor: 'var(--loc-kitchen-fg)' }} />
+                  キッチンカー
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--loc-event-bg)', borderColor: 'var(--loc-event-fg)' }} />
+                  イベント
+                </span>
+                <span className="text-[10px] text-stone-400">※キッチンカー・イベントは勤務地色で優先表示</span>
               </div>
             </div>
             <div className="flex items-center gap-3 flex-wrap text-sm">

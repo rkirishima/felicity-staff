@@ -1,7 +1,7 @@
 'use client'
 import { useMemo } from 'react'
 import { LOCATION_META, locationOf, type ShiftLocation } from '@/lib/shift-locations'
-import { fmtDate, fmtTime, type ShiftRow, type StaffRow } from './shiftUtils'
+import { chipColor, fmtDate, fmtTime, type ShiftRow, type StaffRow } from './shiftUtils'
 import { computeShortages, type RequiredHeadcountRow } from '@/lib/shifts/shortage'
 
 type Props = {
@@ -193,20 +193,24 @@ export default function MonthView({
                     const loc = locationOf(s)
                     const staff = s.staff_id ? staffMap[s.staff_id] : undefined
                     const name = staff?.name.split(' ')[0] ?? (s.staffName ?? '')
-                    const job = staff?.job_type ?? 'unset'
+                    const { bgVar, fgVar, usesLocation } = chipColor(staff, loc)
                     return (
                       <div
                         key={s.id}
                         onClick={(e) => { e.stopPropagation(); onEditShift(s) }}
-                        className={`cursor-pointer rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-l-[3px]`}
+                        className={`cursor-pointer rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-l-[3px] ${usesLocation ? 'font-bold' : ''}`}
                         style={{
-                          backgroundColor: `var(--job-${job}-bg)`,
-                          color: `var(--job-${job}-fg)`,
-                          borderLeftColor: `var(--loc-${loc}-fg)`,
+                          backgroundColor: bgVar,
+                          color: fgVar,
+                          borderLeftColor: fgVar,
+                          boxShadow: usesLocation ? `inset 0 0 0 1px ${fgVar}` : undefined,
                           opacity: s.is_draft ? 0.7 : 1,
                         }}
                         title={`${staff?.name ?? name} ${fmtTime(s.start_time)}–${fmtTime(s.end_time)} ${LOCATION_META[loc].label}${staff?.job_type ? ` / ${staff.job_type === 'barista' ? 'バリスタ' : 'キッチン'}` : ''}`}
                       >
+                        {usesLocation && (
+                          <span className="text-[9px] opacity-80 mr-1">[{LOCATION_META[loc].label}]</span>
+                        )}
                         <span className="font-semibold mr-1 truncate">{name}</span>
                         <span className="tabular-num">{fmtTime(s.start_time)}–{fmtTime(s.end_time)}</span>
                       </div>
@@ -220,20 +224,24 @@ export default function MonthView({
                       +{overflow}件
                     </div>
                   )}
-                  {highlightHere && (
-                    <div
-                      className="rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-2 border-dashed"
-                      style={{
-                        borderColor: `var(--job-${highlightStaff?.job_type ?? 'unset'}-fg)`,
-                        color: `var(--job-${highlightStaff?.job_type ?? 'unset'}-fg)`,
-                      }}
-                      title={`${highlightStaff?.name ?? ''} 希望 ${fmtTime(highlightHere.start_time)}–${fmtTime(highlightHere.end_time)}`}
-                    >
-                      <span className="font-semibold mr-1">{highlightStaff?.name.split(' ')[0] ?? ''}</span>
-                      <span className="text-[9px] opacity-70">希望</span>
-                      <span className="tabular-num ml-1">{fmtTime(highlightHere.start_time)}–{fmtTime(highlightHere.end_time)}</span>
-                    </div>
-                  )}
+                  {highlightHere && (() => {
+                    const hiLoc = locationOf(highlightHere)
+                    const { fgVar } = chipColor(highlightStaff ?? undefined, hiLoc)
+                    return (
+                      <div
+                        className="rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-2 border-dashed"
+                        style={{
+                          borderColor: fgVar,
+                          color: fgVar,
+                        }}
+                        title={`${highlightStaff?.name ?? ''} 希望 ${fmtTime(highlightHere.start_time)}–${fmtTime(highlightHere.end_time)} ${LOCATION_META[hiLoc].label}`}
+                      >
+                        <span className="font-semibold mr-1">{highlightStaff?.name.split(' ')[0] ?? ''}</span>
+                        <span className="text-[9px] opacity-70">希望</span>
+                        <span className="tabular-num ml-1">{fmtTime(highlightHere.start_time)}–{fmtTime(highlightHere.end_time)}</span>
+                      </div>
+                    )
+                  })()}
                   {data.shortages.length > 0 && (
                     <div
                       onClick={(e) => { e.stopPropagation(); onSelectDate(dateStr) }}
