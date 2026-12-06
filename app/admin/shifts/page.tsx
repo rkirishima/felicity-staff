@@ -20,6 +20,7 @@ import CloneWeekDialog from './_components/CloneWeekDialog'
 import PayrollProjectionPanel from './_components/PayrollProjectionPanel'
 import ChangeHistoryDialog from './_components/ChangeHistoryDialog'
 import SwapRequestsPanel from './_components/SwapRequestsPanel'
+import MonthView from './_components/MonthView'
 import type { AttendanceRow } from '@/lib/shifts/timeclock'
 import { startOfWeek, addDays, fmtDate, type ShiftRow } from './_components/shiftUtils'
 import type { RequiredHeadcountRow } from '@/lib/shifts/shortage'
@@ -84,6 +85,9 @@ export default function AdminShiftsPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // 打刻実績（週間/リストの不足検知と差分表示用）
   const [attendance, setAttendance] = useState<AttendanceRow[]>([])
+  // 月間表示のフィルタ (表示絞込。不足判定は全シフトを対象にする)
+  const [locationFilter, setLocationFilter] = useState<'all' | ShiftLocation>('all')
+  const [staffFilter, setStaffFilter] = useState<'all' | string>('all')
   // キッチンカー一括登録（日ごとに担当・時間を変えられる）
   type BulkRow = {
     id: string
@@ -538,7 +542,11 @@ export default function AdminShiftsPage() {
 
   return (
     <main
-      className={`felicity-shifts min-h-screen p-4 pb-24 mx-auto ${tab === 'calendar' && viewMode === 'week' ? 'max-w-7xl' : 'max-w-lg'}`}
+      className={`felicity-shifts min-h-screen p-4 pb-24 mx-auto ${
+        tab === 'calendar' && (viewMode === 'week' || viewMode === 'month')
+          ? 'max-w-[1600px]'
+          : 'max-w-lg'
+      }`}
       style={{ backgroundColor: '#F5F0E8', paddingBottom: 'calc(env(safe-area-inset-bottom) + 96px)' }}
     >
       <div className="flex items-center gap-3 mb-4">
@@ -672,149 +680,98 @@ export default function AdminShiftsPage() {
           )}
 
           {viewMode === 'month' && <>
-          {/* 月移動 */}
-          <div className="flex items-center justify-between mb-3">
-            <button onClick={() => setViewMonth(new Date(y, m-1))} className="text-stone-400 px-3 py-1">←</button>
-            <span className="font-bold text-teal-600">{y}年{m+1}月</span>
-            <button onClick={() => setViewMonth(new Date(y, m+1))} className="text-stone-400 px-3 py-1">→</button>
-          </div>
-
-          {/* カレンダー */}
-          <div className="grid grid-cols-7 gap-1 mb-2">
-            {DAYS.map((d,i) => (
-              <div key={d} className={`text-center text-xs py-1 ${i===0||i===6?'text-teal-600':'text-stone-400'}`}>{d}</div>
-            ))}
-            {cells.map((day, i) => {
-              if (!day) return <div key={i} />
-              const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
-              const dayShifts = shifts.filter(s => s.date === dateStr && (s.status === 'approved' || s.status === 'absent'))
-              const dow = new Date(y, m, day).getDay()
-              const isWeekend = dow === 0 || dow === 6
-              const holiday = holidays[dateStr]
-              const special = specialDayOf(dateStr)
-              const isSelected = selectedDate === dateStr
-              const closed = isRegularClosedDay(dateStr) // 定休日（10月〜毎週金曜）
-              return (
-                <button key={i} onClick={() => setSelectedDate(isSelected ? null : dateStr)}
-                  className={`rounded-xl p-1 text-center min-h-[52px] transition-all ${
-                    isSelected ? 'ring-2 ring-teal-500 bg-teal-50' :
-                    closed ? 'bg-stone-200/50 border border-dashed border-stone-300' :
-                    holiday ? 'bg-rose-100' :
-                    special ? 'bg-amber-100' :
-                    isWeekend ? 'bg-white border border-stone-200' : 'bg-white/60'
-                  }`}>
-                  <div className={`text-xs font-medium ${closed?'text-stone-300':holiday?'text-rose-500':special?'text-amber-600':isWeekend?'text-teal-600':'text-stone-600'}`}>{day}</div>
-                  {closed && <div className="text-[8px] text-stone-400 leading-tight">定休</div>}
-                  {holiday && !closed && <div className="text-[7px] text-rose-400 leading-tight truncate">{holiday}</div>}
-                  {special && <div className="text-[8px] text-amber-600 leading-tight truncate">{special.label}</div>}
-                  <div className="flex flex-wrap gap-0.5 justify-center mt-0.5">
-                    {dayShifts.slice(0,4).map((s,j) => {
-                      const meta = LOCATION_META[locationOf(s)]
-                      const isAbsent = s.status === 'absent'
-                      return (
-                        <div key={j} className={`w-3.5 h-3.5 rounded-full flex items-center justify-center ${isAbsent?'bg-red-400':s.isOpen?'bg-amber-400 border border-amber-600':meta.dot}`}
-                          style={{fontSize:'6px', color:'white', fontWeight:'bold'}}>
-                          {s.isOpen ? '?' : (s.staffName.split(' ').pop() || s.staffName).charAt(0)}
-                        </div>
-                      )
-                    })}
-                    {dayShifts.length > 4 && <div className="w-3.5 h-3.5 rounded-full bg-stone-400 flex items-center justify-center" style={{fontSize:'6px',color:'white'}}>+{dayShifts.length-4}</div>}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* 選択日の詳細 */}
-          {selectedDate && (
-            <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
-              <h3 className="font-bold text-teal-600">
-                {new Date(selectedDate+'T12:00:00').toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'})}
-              </h3>
-              {(() => { const sp = specialDayOf(selectedDate); return sp ? <p className="text-xs text-amber-600 -mt-2">🧹 {sp.label}{sp.start ? ` ${sp.start}〜` : ''}</p> : null })()}
-
-              {/* 既存シフト */}
-              {shifts.filter(s => s.date === selectedDate && (s.status === 'approved' || s.status === 'absent')).length > 0 && (
-                <div className="space-y-1.5">
-                  {shifts.filter(s => s.date === selectedDate && (s.status === 'approved' || s.status === 'absent')).map(s => {
-                    const loc = locationOf(s)
-                    const meta = LOCATION_META[loc]
-                    const isAbsent = s.status === 'absent'
-                    return (
-                      <div key={s.id} className={`flex items-center justify-between rounded-xl px-3 py-2 ${isAbsent?'bg-red-50':s.isOpen?'bg-amber-50 border border-amber-200':loc==='cafe'?'bg-stone-50':meta.cell}`}>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className={`w-2 h-2 rounded-full flex-shrink-0 ${isAbsent?'bg-red-400':s.isOpen?'bg-amber-400':meta.dot}`} />
-                          <span className={`text-sm ${isAbsent?'text-red-500 line-through':s.isOpen?'text-amber-700 font-medium':'text-stone-700'}`}>
-                            {s.isOpen ? '🔔 募集中' : s.staffName}
-                          </span>
-                          {s.note && <span className="text-[10px] text-stone-500 truncate">{s.note}</span>}
-                          {loc !== 'cafe' && !isAbsent && !s.isOpen && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${meta.badge}`}>{meta.emoji} {meta.label}</span>
-                          )}
-                          {isAbsent && <span className="text-xs text-red-400">欠勤</span>}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-stone-400">{s.start_time?.slice(0,5)}〜{s.end_time?.slice(0,5)}</span>
-                          <button onClick={() => deleteShift(s.id)}
-                            className="w-6 h-6 rounded-full bg-red-100 text-red-500 text-xs font-bold hover:bg-red-500 hover:text-white transition-all">×</button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-
-              {/* 追加フォーム */}
-              <div className="space-y-3 border-t border-stone-100 pt-3">
-                <p className="text-xs text-stone-400 font-medium">＋ シフトを追加</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {staffList.filter(s => s.role !== 'accountant').map(s => (
-                    <button key={s.id} onClick={() => setAddStaff(s.id)}
-                      className={`py-2 rounded-xl text-xs font-medium transition-all ${
-                        addStaff === s.id ? 'bg-stone-800 text-white' :
-                        s.role === 'admin' ? 'bg-white border-2 border-teal-300 text-teal-700' :
-                        'bg-stone-100 text-stone-700'
-                      }`}>
-                      {s.name.split(' ')[0] || s.name}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {SHIFT_LOCATION_OPTIONS.map(loc => {
-                    const meta = LOCATION_META[loc]
-                    const active = addLocation === loc
-                    return (
-                      <button key={loc} onClick={() => setAddLocation(loc)}
-                        className={`py-2 rounded-xl text-xs font-medium transition-all border-2 ${
-                          active
-                            ? `${meta.cell} ${meta.border} text-stone-800`
-                            : 'bg-white border-transparent text-stone-500'
-                        }`}>
-                        {meta.emoji} {meta.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="flex gap-2">
-                  <select value={addStart} onChange={e => setAddStart(e.target.value)}
-                    className="flex-1 border border-stone-200 rounded-xl px-2 py-2 text-sm bg-white text-stone-800">
-                    <option value="">出勤</option>
-                    {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                  <span className="text-stone-400 self-center">〜</span>
-                  <select value={addEnd} onChange={e => setAddEnd(e.target.value)}
-                    className="flex-1 border border-stone-200 rounded-xl px-2 py-2 text-sm bg-white text-stone-800">
-                    <option value="">退勤</option>
-                    {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
-                <button onClick={addShift} disabled={loading}
-                  className="w-full py-3 bg-stone-800 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-                  {loading ? '追加中...' : 'シフトを追加'}
-                </button>
+          {/* 月移動 + フィルタ + 色凡例 */}
+          <div className="bg-white rounded-2xl shadow-sm p-3 mb-3 space-y-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => setViewMonth(new Date(y, m - 1))}
+                className="w-9 h-9 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50"
+                aria-label="前の月"
+              >
+                ←
+              </button>
+              <div className="px-3 h-9 rounded-xl border border-stone-200 flex items-center text-sm font-bold tabular-num" style={{ color: 'var(--brand-accent)' }}>
+                {y}年{m + 1}月
+              </div>
+              <button
+                onClick={() => setViewMonth(new Date(y, m + 1))}
+                className="w-9 h-9 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50"
+                aria-label="次の月"
+              >
+                →
+              </button>
+              <button
+                onClick={() => setViewMonth(new Date())}
+                className="px-3 h-9 rounded-xl border border-stone-200 text-stone-700 text-sm hover:bg-stone-50"
+              >
+                今日
+              </button>
+              <div className="ml-auto flex items-center gap-3 flex-wrap text-xs text-stone-600">
+                {SHIFT_LOCATION_OPTIONS.map((loc) => (
+                  <span key={loc} className="inline-flex items-center gap-1.5">
+                    <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: `var(--loc-${loc}-fg)` }} />
+                    {LOCATION_META[loc].label}
+                  </span>
+                ))}
               </div>
             </div>
+            <div className="flex items-center gap-3 flex-wrap text-sm">
+              <label className="text-xs text-stone-500">勤務先</label>
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value as 'all' | ShiftLocation)}
+                className="border border-stone-200 rounded-lg px-2 py-1 bg-white text-sm"
+              >
+                <option value="all">すべて</option>
+                {SHIFT_LOCATION_OPTIONS.map((loc) => (
+                  <option key={loc} value={loc}>{LOCATION_META[loc].label}</option>
+                ))}
+              </select>
+              <label className="text-xs text-stone-500 ml-3">スタッフ</label>
+              <select
+                value={staffFilter}
+                onChange={(e) => setStaffFilter(e.target.value)}
+                className="border border-stone-200 rounded-lg px-2 py-1 bg-white text-sm max-w-[160px]"
+              >
+                <option value="all">全員</option>
+                {staffList.filter((s) => s.role !== 'accountant').map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <MonthView
+            viewMonth={viewMonth}
+            shifts={shifts as ShiftRow[]}
+            staffList={staffList}
+            rules={rules}
+            specialBusinessDays={specialDays}
+            holidays={holidays}
+            locationFilter={locationFilter}
+            staffFilter={staffFilter}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onEditShift={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
+            onAddAt={(date) => { setDialogInitial({ date }); setDialogOpen(true) }}
+          />
+
+          {selectedDate && (
+            <div className="mt-4">
+              <DayDetailPanel
+                date={selectedDate}
+                shifts={shifts as ShiftRow[]}
+                pending={pending as ShiftRow[]}
+                staffList={staffList}
+                rules={rules}
+                specialBusinessDays={specialDays}
+                attendance={attendance}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onCandidatePicked={() => { loadShifts() }}
+              />
+            </div>
           )}
+
 
           {/* キッチンカー一括登録（日ごとに担当・時間を変えられる） */}
           <div className="mt-4 bg-white rounded-2xl shadow-sm p-4">
