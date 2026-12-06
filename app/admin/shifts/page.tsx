@@ -677,6 +677,9 @@ export default function AdminShiftsPage() {
                 onChangeWeek={(d) => { setWeekAnchor(d); setViewMonth(new Date(d)) }}
                 staffList={staffList}
                 shifts={shifts as ShiftRow[]}
+                templates={templates}
+                holidays={holidays}
+                specialBusinessDays={specialDays}
                 onAddAt={(staffId, date) => { setDialogInitial({ staffId, date }); setDialogOpen(true) }}
                 onEdit={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
                 onClonePrevWeek={() => setCloneOpen(true)}
@@ -806,6 +809,7 @@ export default function AdminShiftsPage() {
                 shifts={shifts as ShiftRow[]}
                 staffList={staffList}
                 rules={rules}
+                templates={templates}
                 specialBusinessDays={specialDays}
                 holidays={holidays}
                 locationFilter={locationFilter}

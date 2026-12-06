@@ -10,6 +10,7 @@ import { ensureDbPass } from '@/lib/supabase/db-pass-client'
 import { listActiveStaff, getScheduleMonth } from '@/app/public-data/actions'
 import { LOCATION_META, SHIFT_LOCATION_OPTIONS, locationOf, type ShiftLocation } from '@/lib/shift-locations'
 import { chipColor, JOB_LABEL } from '@/lib/shifts/colors'
+import { alertBadge, detectStaffingAlerts } from '@/lib/shifts/staffingRules'
 import { deadlineStatusOf, monthKeyOf, type ShiftDeadlineSettings } from '@/lib/shifts/deadline'
 import { isRegularClosedDay, specialDayOf } from '@/lib/shifts/closedDays'
 import { haptic, retryOnReject } from '@/lib/utils'
@@ -85,6 +86,35 @@ export default function SchedulePage() {
       ? shifts.filter((s) => s.staff_id === authStaff.id)
       : shifts
   ), [shifts, onlyMine, authStaff])
+
+  // スタッフィング警告のための staff_id → job_type マップ
+  const staffJobMap = useMemo(() => {
+    const map: Record<string, 'barista' | 'kitchen' | null | undefined> = {}
+    for (const s of staffList) map[s.id] = s.job_type ?? null
+    return map
+  }, [staffList])
+  // 警告判定は常に「全員のシフト」を元に行う（フィルタで非表示になっても穴は検出したいため）
+  const alertsByDate = useMemo(() => {
+    const map: Record<string, ReturnType<typeof alertBadge>> = {}
+    for (const s of shifts) {
+      if (map[s.date] !== undefined) continue
+      map[s.date] = null // 初期化
+    }
+    for (const dateStr of Object.keys(map)) {
+      const dayCafe = shifts.filter((x) => x.date === dateStr && (x.location === 'cafe' || x.location == null))
+      const alerts = detectStaffingAlerts(dateStr, dayCafe, templates, staffJobMap, holidays, specialDays)
+      map[dateStr] = alertBadge(alerts)
+    }
+    return map
+  }, [shifts, templates, staffJobMap, holidays, specialDays])
+
+  function alertFor(dateStr: string) {
+    // このマップに無い日(=シフト 0 件の日)もチェックする必要がある。
+    if (dateStr in alertsByDate) return alertsByDate[dateStr]
+    const dayCafe = shifts.filter((x) => x.date === dateStr && (x.location === 'cafe' || x.location == null))
+    const alerts = detectStaffingAlerts(dateStr, dayCafe, templates, staffJobMap, holidays, specialDays)
+    return alertBadge(alerts)
+  }
 
   useEffect(() => {
     // adminセッション優先
@@ -480,6 +510,7 @@ export default function SchedulePage() {
           const pendingShifts = dayShifts.filter(s => s.status === 'pending')
           const isSelected = selectedDate === dateStr
           const isToday = dateStr === todayStr
+          const badge = alertFor(dateStr)
           return (
             <button key={i} onClick={() => setSelectedDate(isSelected ? null : dateStr)}
               className={'relative rounded-xl p-1 text-center transition-all min-h-[52px] ' + (
@@ -490,11 +521,14 @@ export default function SchedulePage() {
                 weekend ? 'bg-white border border-stone-200' :
                 'bg-white/60'
               )}>
-              {isToday ? (
-                <div className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-stone-800 text-white text-xs font-bold">{day}</div>
-              ) : (
-                <div className={'text-xs font-medium ' + (holiday?'text-rose-500':special?'text-amber-600':weekend?'text-teal-600':'text-stone-600')}>{day}</div>
-              )}
+              <div className="flex items-center justify-center gap-0.5">
+                {isToday ? (
+                  <div className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-stone-800 text-white text-xs font-bold">{day}</div>
+                ) : (
+                  <div className={'text-xs font-medium ' + (holiday?'text-rose-500':special?'text-amber-600':weekend?'text-teal-600':'text-stone-600')}>{day}</div>
+                )}
+                {badge && <span className="text-[10px] leading-none" title={badge.title} aria-label={badge.title}>{badge.icon}</span>}
+              </div>
               {holiday && <div className="text-[7px] text-rose-400 leading-tight truncate">{holiday}</div>}
               {special && <div className="text-[7px] text-amber-600 leading-tight truncate">{special.label}</div>}
               <div className="flex flex-wrap gap-0.5 justify-center mt-0.5">
@@ -550,6 +584,7 @@ export default function SchedulePage() {
           const isToday = dateStr === todayStr
           const isSelected = selectedDate === dateStr
           const dayShifts = visibleShifts.filter((s) => s.date === dateStr).sort((a, b) => a.start_time.localeCompare(b.start_time))
+          const weekBadge = closed ? null : alertFor(dateStr)
           return (
             <div
               key={dateStr}
@@ -578,6 +613,11 @@ export default function SchedulePage() {
                   <div>
                     <div className={'text-xs font-medium ' + (weekend ? 'text-teal-600' : 'text-stone-500')}>
                       {d.getMonth() + 1}月{d.getDate()}日 ({DAYS[d.getDay()]})
+                      {weekBadge && (
+                        <span className="ml-1 cursor-help" title={weekBadge.title} aria-label={weekBadge.title}>
+                          {weekBadge.icon}
+                        </span>
+                      )}
                     </div>
                     {holiday && <div className="text-[10px] text-rose-500">🎌 {holiday}</div>}
                     {special && <div className="text-[10px] text-amber-600">🧹 {special.label}</div>}

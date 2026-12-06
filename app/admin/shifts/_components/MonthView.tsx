@@ -3,12 +3,14 @@ import { useMemo } from 'react'
 import { LOCATION_META, locationOf, type ShiftLocation } from '@/lib/shift-locations'
 import { chipColor, fmtDate, fmtTime, type ShiftRow, type StaffRow } from './shiftUtils'
 import { computeShortages, type RequiredHeadcountRow } from '@/lib/shifts/shortage'
+import { alertBadge, detectStaffingAlerts, type TemplateLike } from '@/lib/shifts/staffingRules'
 
 type Props = {
   viewMonth: Date
   shifts: ShiftRow[]
   staffList: StaffRow[]
   rules: RequiredHeadcountRow[]
+  templates: TemplateLike[]
   specialBusinessDays: string[]
   holidays: Record<string, string>
   cafeClosedDow?: number // defaults to Friday (5)
@@ -29,6 +31,7 @@ export default function MonthView({
   shifts,
   staffList,
   rules,
+  templates,
   specialBusinessDays,
   holidays,
   cafeClosedDow = 5,
@@ -72,6 +75,11 @@ export default function MonthView({
     for (const s of staffList) map[s.id] = s.skill
     return map
   }, [staffList])
+  const staffJobMap = useMemo(() => {
+    const map: Record<string, 'barista' | 'kitchen' | null | undefined> = {}
+    for (const s of staffList) map[s.id] = s.job_type ?? null
+    return map
+  }, [staffList])
   const specialSet = useMemo(() => new Set(specialBusinessDays), [specialBusinessDays])
   const staffMap = useMemo(() => {
     const m2: Record<string, StaffRow> = {}
@@ -88,8 +96,10 @@ export default function MonthView({
         displayed: ShiftRow[]
         totalCount: number
         shortages: Array<{ locationLabel: string; startTime: string; endTime: string; shortBy: number }>
+        staffingBadge: ReturnType<typeof alertBadge>
       }
     > = {}
+    const specialArr = Array.from(specialSet)
     for (const c of cells) {
       const dateStr = fmtDate(c.date)
       const dayShifts = shifts.filter(
@@ -113,10 +123,14 @@ export default function MonthView({
           shortages.push({ locationLabel: LOCATION_META[loc].label, startTime: sh.startTime, endTime: sh.endTime, shortBy: sh.shortBy })
         }
       }
-      result[dateStr] = { displayed, totalCount: dayShifts.length, shortages }
+      // 「バリスタ常駐 + 2名体制」ルールの不足検知。cafe シフトのみ対象。
+      const cafeShifts = shifts.filter((s) => s.date === dateStr && (s.location === 'cafe' || s.location == null))
+      const alerts = detectStaffingAlerts(dateStr, cafeShifts, templates, staffJobMap, holidays, specialArr)
+      const staffingBadge = alertBadge(alerts)
+      result[dateStr] = { displayed, totalCount: dayShifts.length, shortages, staffingBadge }
     }
     return result
-  }, [cells, shifts, locationFilter, staffFilter, rules, specialSet, staffSkills])
+  }, [cells, shifts, locationFilter, staffFilter, rules, specialSet, staffSkills, templates, staffJobMap, holidays])
 
   const weeks = useMemo(() => {
     const out: typeof cells[] = []
@@ -147,7 +161,7 @@ export default function MonthView({
           const isSpecialBusiness = specialSet.has(dateStr)
           const isCafeOff = dow === cafeClosedDow && !isSpecialBusiness
           const isHoliday = !!holidays[dateStr]
-          const data = byDate[dateStr] ?? { displayed: [], totalCount: 0, shortages: [] }
+          const data = byDate[dateStr] ?? { displayed: [], totalCount: 0, shortages: [], staffingBadge: null }
           const visibleShifts = data.displayed.slice(0, maxCellRows)
           const overflow = data.displayed.length - visibleShifts.length
           const highlightHere = highlightedRequest && highlightedRequest.date === dateStr ? highlightedRequest : null
@@ -180,6 +194,15 @@ export default function MonthView({
                 >
                   {cell.date.getDate()}
                 </span>
+                {data.staffingBadge && isCurrentMonth && !isCafeOff && (
+                  <span
+                    className="text-[11px] mt-0.5 cursor-help"
+                    title={data.staffingBadge.title}
+                    aria-label={data.staffingBadge.title}
+                  >
+                    {data.staffingBadge.icon}
+                  </span>
+                )}
                 {isCafeOff && isCurrentMonth && (
                   <span className="text-[10px] text-stone-500 mt-0.5">カフェ定休</span>
                 )}

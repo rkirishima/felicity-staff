@@ -2,12 +2,16 @@
 import { useMemo } from 'react'
 import { LOCATION_META, locationOf } from '@/lib/shift-locations'
 import { addDays, chipColor, DOW_JA, fmtDate, fmtTime, type ShiftRow, type StaffRow, weekRangeLabel } from './shiftUtils'
+import { alertBadge, detectStaffingAlerts, type TemplateLike } from '@/lib/shifts/staffingRules'
 
 type Props = {
   weekAnchor: Date
   onChangeWeek: (next: Date) => void
   staffList: StaffRow[]
   shifts: ShiftRow[]
+  templates?: TemplateLike[]
+  holidays?: Record<string, string>
+  specialBusinessDays?: string[]
   onAddAt: (staffId: string, date: string) => void
   onEdit: (shift: ShiftRow) => void
   onClonePrevWeek?: () => void
@@ -21,6 +25,9 @@ export default function WeekView({
   onChangeWeek,
   staffList,
   shifts,
+  templates = [],
+  holidays = {},
+  specialBusinessDays = [],
   onAddAt,
   onEdit,
   onClonePrevWeek,
@@ -118,18 +125,27 @@ export default function WeekView({
             const isCafeOff = d.getDay() === cafeClosedDow
             const isToday = fmtDate(d) === today
             const isWeekend = d.getDay() === 0 || d.getDay() === 6
-            const isSelected = selectedDate === fmtDate(d)
+            const dateStr = fmtDate(d)
+            const isSelected = selectedDate === dateStr
+            const cafeShifts = shifts.filter((s) => s.date === dateStr && (s.location === 'cafe' || s.location == null))
+            const staffJobMap: Record<string, 'barista' | 'kitchen' | null | undefined> = {}
+            for (const st of staffList) staffJobMap[st.id] = st.job_type ?? null
+            const alerts = isCafeOff ? [] : detectStaffingAlerts(dateStr, cafeShifts, templates, staffJobMap, holidays, specialBusinessDays)
+            const badge = alertBadge(alerts)
             return (
               <button
-                key={fmtDate(d)}
+                key={dateStr}
                 type="button"
-                onClick={() => onSelectDate(isSelected ? null : fmtDate(d))}
+                onClick={() => onSelectDate(isSelected ? null : dateStr)}
                 className={`cell header text-left ${isSelected ? 'selected' : ''} ${isWeekend ? '' : ''}`}
                 aria-pressed={isSelected}
               >
                 <div className="flex flex-col items-center">
                   <span className={`text-sm tabular-num ${isToday ? 'font-bold' : ''}`}>
                     {d.getMonth() + 1}/{d.getDate()}（{DOW_JA[d.getDay()]}）
+                    {badge && (
+                      <span className="ml-1 cursor-help" title={badge.title} aria-label={badge.title}>{badge.icon}</span>
+                    )}
                   </span>
                   {isCafeOff && <span className="text-[10px] text-stone-500 mt-0.5">カフェ定休</span>}
                 </div>
