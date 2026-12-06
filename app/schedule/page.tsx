@@ -444,11 +444,11 @@ export default function SchedulePage() {
         <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-white border-2 border-stone-800 inline-block" />今日</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-rose-200 inline-block" />祝日</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-stone-200 border border-dashed border-stone-300 inline-block" />定休日</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--job-barista-fg)' }} />バリスタ</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--job-kitchen-fg)' }} />キッチン</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--loc-kitchen-fg)' }} />🚐キッチンカー</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: 'var(--loc-event-fg)' }} />🎪イベント</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 border border-amber-600 inline-block" />募集中</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border inline-block" style={{ backgroundColor: 'var(--job-barista-bg)', borderColor: 'var(--job-barista-fg)' }} />バリスタ</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border inline-block" style={{ backgroundColor: 'var(--job-kitchen-bg)', borderColor: 'var(--job-kitchen-fg)' }} />キッチン</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border inline-block" style={{ backgroundColor: 'var(--loc-kitchen-bg)', borderColor: 'var(--loc-kitchen-fg)' }} />🚐キッチンカー</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border inline-block" style={{ backgroundColor: 'var(--loc-event-bg)', borderColor: 'var(--loc-event-fg)' }} />🎪イベント</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-100 border border-amber-600 inline-block" />募集中</span>
         {!isAdmin && <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-200 border border-yellow-400 inline-block" />申請中</span>}
       </div>
 
@@ -502,17 +502,18 @@ export default function SchedulePage() {
                   const n = (s.staff as { name?: string } | null)?.name ?? ''
                   const isOpen = !s.staff_id
                   const loc = locationOf(s)
-                  const { fgVar } = chipColor(s.staff?.job_type, loc)
+                  const { bgVar, fgVar } = chipColor(s.staff?.job_type, loc)
                   return (
                     <div
                       key={j}
                       className="w-4 h-4 rounded-full flex items-center justify-center"
                       style={{
                         fontSize: '7px',
-                        color: '#fff',
                         fontWeight: 'bold',
-                        backgroundColor: isOpen ? '#FBBF24' : fgVar,
-                        border: isOpen ? '1px solid #D97706' : 'none',
+                        // 週間ビュー/管理画面のチップと同じ「薄い背景 + 濃い文字 + 枠線」で統一
+                        backgroundColor: isOpen ? '#FEF3C7' : bgVar,
+                        color: isOpen ? '#92400E' : fgVar,
+                        border: `1px solid ${isOpen ? '#D97706' : fgVar}`,
                       }}
                     >
                       {isOpen ? '?' : (n.split(' ').pop() || n).charAt(0)}
