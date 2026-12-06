@@ -28,6 +28,20 @@ for (let h = 7; h <= 19; h++) {
 
 function isWeekend(d: Date) { return d.getDay() === 0 || d.getDay() === 6 }
 function isFoodTruck(d: Date) { return d.getDay() === 3 || d.getDay() === 4 }
+function startOfWeekSun(d: Date): Date {
+  const n = new Date(d)
+  n.setHours(0, 0, 0, 0)
+  n.setDate(n.getDate() - n.getDay())
+  return n
+}
+function addDays(d: Date, n: number): Date {
+  const x = new Date(d)
+  x.setDate(x.getDate() + n)
+  return x
+}
+function fmtDateLocal(d: Date): string {
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0')
+}
 // 曜日別テンプレート用：祝日・特別日・土日は 'weekend'、平日は曜日コード
 function getTemplateDayType(d: Date, specialDays: string[], holidays: Record<string, string>): string {
   const dateStr = d.toISOString().split('T')[0]
@@ -50,6 +64,8 @@ export default function SchedulePage() {
   const [shiftLocation, setShiftLocation] = useState<ShiftLocation>('cafe')
   const [loading, setLoading] = useState(false)
   const [viewMonth, setViewMonth] = useState(new Date())
+  const [viewMode, setViewMode] = useState<'month' | 'week'>('month')
+  const [weekAnchor, setWeekAnchor] = useState<Date>(() => startOfWeekSun(new Date()))
   const [holidays, setHolidays] = useState<Record<string, string>>({})
   const [specialDays, setSpecialDays] = useState<string[]>([])
   const [deadlineSettings, setDeadlineSettings] = useState<ShiftDeadlineSettings>({ deadlines: {}, lateAllow: {} })
@@ -99,12 +115,35 @@ export default function SchedulePage() {
       .then(list => setStaffList(list.filter(st => st.role !== 'accountant')))
       .catch(e => console.error('[listActiveStaff]', e))
     loadShifts()
-  }, [viewMonth])
+  }, [viewMonth, viewMode, weekAnchor])
 
   // ログイン前でも見られるよう、月のシフト表はサーバー経由で読む
   function loadShifts() {
     // getScheduleMonth (server action) handles the is_draft=false filter so
     // staff never see admin-only drafts.
+    if (viewMode === 'week') {
+      // 週間ビューは最大2か月(月跨ぎ)分を取得してマージ
+      const weekEnd = addDays(weekAnchor, 6)
+      const months = new Map<string, { y: number; m: number }>()
+      for (const d of [weekAnchor, weekEnd]) {
+        months.set(`${d.getFullYear()}-${d.getMonth()}`, { y: d.getFullYear(), m: d.getMonth() })
+      }
+      Promise.all(
+        Array.from(months.values()).map(({ y, m }) =>
+          retryOnReject(() => getScheduleMonth(y, m + 1)),
+        ),
+      )
+        .then((results) => {
+          const allShifts = results.flatMap((r) => r.shifts)
+          const allSpecial = Array.from(new Set(results.flatMap((r) => r.specialDays)))
+          setShifts(allShifts)
+          setSpecialDays(allSpecial)
+          setTemplates(results[0]?.templates ?? [])
+          setDeadlineSettings(results[0]?.deadlineSettings ?? { deadlines: {}, lateAllow: {} })
+        })
+        .catch((e) => console.error('[getScheduleMonth:week]', e))
+      return
+    }
     retryOnReject(() => getScheduleMonth(viewMonth.getFullYear(), viewMonth.getMonth() + 1))
       .then(d => {
         setSpecialDays(d.specialDays)
@@ -288,16 +327,34 @@ export default function SchedulePage() {
   )
 
   // カレンダー本体
+  const weekEnd = addDays(weekAnchor, 6)
+  const weekLabel = (() => {
+    const sm = weekAnchor.getMonth() + 1
+    const sd = weekAnchor.getDate()
+    const em = weekEnd.getMonth() + 1
+    const ed = weekEnd.getDate()
+    return sm === em ? `${sm}月${sd}日–${ed}日` : `${sm}月${sd}日–${em}月${ed}日`
+  })()
   return (
     <main className="min-h-screen p-4 max-w-lg mx-auto" style={{ backgroundColor: '#F5F0E8' }}>
-      <div className="flex items-center justify-between mb-4">
-        <button onClick={() => setViewMonth(new Date(year, month - 1))} className="text-stone-400 px-3 py-1">←</button>
+      <div className="flex items-center justify-between mb-3">
+        {viewMode === 'month' ? (
+          <button onClick={() => setViewMonth(new Date(year, month - 1))} className="text-stone-400 px-3 py-1">←</button>
+        ) : (
+          <button onClick={() => setWeekAnchor(addDays(weekAnchor, -7))} className="text-stone-400 px-3 py-1">←</button>
+        )}
         <div className="text-center">
-          <h2 className="text-lg font-bold tracking-widest text-teal-600">{year}年{month + 1}月</h2>
+          <h2 className="text-lg font-bold tracking-widest text-teal-600">
+            {viewMode === 'month' ? `${year}年${month + 1}月` : `${weekAnchor.getFullYear()}年 ${weekLabel}`}
+          </h2>
           <p className="text-xs text-stone-400">{authStaff?.name}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setViewMonth(new Date(year, month + 1))} className="text-stone-400 px-3 py-1">→</button>
+          {viewMode === 'month' ? (
+            <button onClick={() => setViewMonth(new Date(year, month + 1))} className="text-stone-400 px-3 py-1">→</button>
+          ) : (
+            <button onClick={() => setWeekAnchor(addDays(weekAnchor, 7))} className="text-stone-400 px-3 py-1">→</button>
+          )}
           {!isAdmin && (
             <button onClick={() => { setAuthStep('select'); setAuthStaff(null) }}
               className="text-xs px-2 py-1 bg-white rounded-lg shadow-sm text-stone-500">
@@ -307,14 +364,44 @@ export default function SchedulePage() {
         </div>
       </div>
 
+      {/* 月間 / 週間 切り替え + 今日/今週ジャンプ */}
+      <div className="flex items-center gap-2 mb-3">
+        <div className="inline-flex p-0.5 bg-white rounded-xl shadow-sm">
+          <button
+            onClick={() => { setViewMode('month'); setSelectedDate(null) }}
+            className={'px-3 py-1 rounded-lg text-xs font-medium transition-all ' + (viewMode === 'month' ? 'bg-teal-600 text-white' : 'text-stone-500')}
+          >
+            月間
+          </button>
+          <button
+            onClick={() => { setViewMode('week'); setSelectedDate(null); setWeekAnchor(startOfWeekSun(new Date())) }}
+            className={'px-3 py-1 rounded-lg text-xs font-medium transition-all ' + (viewMode === 'week' ? 'bg-teal-600 text-white' : 'text-stone-500')}
+          >
+            週間
+          </button>
+        </div>
+        <button
+          onClick={() => {
+            if (viewMode === 'month') setViewMonth(new Date())
+            else setWeekAnchor(startOfWeekSun(new Date()))
+            setSelectedDate(null)
+          }}
+          className="text-xs px-3 py-1 bg-white rounded-lg shadow-sm text-stone-500"
+        >
+          {viewMode === 'month' ? '今月' : '今週'}
+        </button>
+      </div>
+
       {(() => {
-        const st = deadlineStatusOf(monthKeyOf(viewMonth), deadlineSettings, todayStr)
+        const focus = viewMode === 'week' ? weekAnchor : viewMonth
+        const focusMonth = focus.getMonth() + 1
+        const st = deadlineStatusOf(monthKeyOf(focus), deadlineSettings, todayStr)
         if (!st.deadline) return null
         const dl = new Date(st.deadline + 'T12:00:00').toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })
         if (st.locked) {
           return (
             <div className="mb-3 rounded-xl px-3 py-2 text-sm bg-stone-100 border border-stone-300 text-stone-500">
-              🔒 {month + 1}月の申請受付は締切ました（{dl}）。変更は桐島に連絡してください 🙏
+              🔒 {focusMonth}月の申請受付は締切ました（{dl}）。変更は桐島に連絡してください 🙏
             </div>
           )
         }
@@ -327,8 +414,8 @@ export default function SchedulePage() {
             : 'bg-teal-50 border-teal-200 text-teal-700'
           )}>
             {st.lateAllowed
-              ? <>🔓 {month + 1}月は遅れ申請の受付中（締切 {dl} を延長中）</>
-              : <>📅 {month + 1}月シフト受付中 ・ 締切 {dl}{d > 0 ? `（あと${d}日）` : d === 0 ? '（本日まで）' : ''}</>}
+              ? <>🔓 {focusMonth}月は遅れ申請の受付中（締切 {dl} を延長中）</>
+              : <>📅 {focusMonth}月シフト受付中 ・ 締切 {dl}{d > 0 ? `（あと${d}日）` : d === 0 ? '（本日まで）' : ''}</>}
           </div>
         )
       })()}
@@ -345,6 +432,7 @@ export default function SchedulePage() {
         {!isAdmin && <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-200 border border-yellow-400 inline-block" />申請中</span>}
       </div>
 
+      {viewMode === 'month' && (
       <div className="grid grid-cols-7 gap-1 mb-4">
         {DAYS.map((d, i) => (
           <div key={d} className={'text-center text-xs py-1 ' + (i===0||i===6?'text-teal-600':'text-stone-400')}>{d}</div>
@@ -428,6 +516,103 @@ export default function SchedulePage() {
           )
         })}
       </div>
+      )}
+
+      {viewMode === 'week' && (
+      <div className="space-y-2 mb-4">
+        {Array.from({ length: 7 }, (_, i) => addDays(weekAnchor, i)).map((d) => {
+          const dateStr = fmtDateLocal(d)
+          const weekend = isWeekend(d)
+          const holiday = holidays[dateStr]
+          const special = specialDayOf(dateStr)
+          const closed = isRegularClosedDay(dateStr)
+          const isToday = dateStr === todayStr
+          const isSelected = selectedDate === dateStr
+          const dayShifts = shifts.filter((s) => s.date === dateStr).sort((a, b) => a.start_time.localeCompare(b.start_time))
+          return (
+            <div
+              key={dateStr}
+              className={'rounded-2xl p-3 transition-all ' + (
+                closed ? 'bg-stone-100 border border-dashed border-stone-300'
+                : isSelected ? 'bg-teal-50 ring-2 ring-teal-400'
+                : holiday ? 'bg-rose-50'
+                : 'bg-white shadow-sm'
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => !closed && setSelectedDate(isSelected ? null : dateStr)}
+                disabled={closed}
+                className="w-full flex items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <span className={'inline-flex items-center justify-center w-7 h-7 rounded-full text-sm font-bold ' + (
+                    isToday ? 'bg-stone-800 text-white'
+                    : weekend ? 'text-teal-600'
+                    : holiday ? 'text-rose-500'
+                    : 'text-stone-700'
+                  )}>
+                    {d.getDate()}
+                  </span>
+                  <div>
+                    <div className={'text-xs font-medium ' + (weekend ? 'text-teal-600' : 'text-stone-500')}>
+                      {d.getMonth() + 1}月{d.getDate()}日 ({DAYS[d.getDay()]})
+                    </div>
+                    {holiday && <div className="text-[10px] text-rose-500">🎌 {holiday}</div>}
+                    {special && <div className="text-[10px] text-amber-600">🧹 {special.label}</div>}
+                    {closed && <div className="text-[10px] text-stone-400">定休日</div>}
+                  </div>
+                </div>
+                {!closed && (
+                  <span className="text-[10px] text-stone-400">
+                    {dayShifts.length > 0 ? `${dayShifts.length}件` : '勤務なし'}
+                  </span>
+                )}
+              </button>
+              {!closed && dayShifts.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {dayShifts.map((s) => {
+                    const loc = locationOf(s)
+                    const meta = LOCATION_META[loc]
+                    const isOpen = !s.staff_id
+                    const isPending = s.status === 'pending'
+                    const { bgVar, fgVar, usesLocation } = chipColor(s.staff?.job_type, loc)
+                    const style: React.CSSProperties = isOpen
+                      ? { backgroundColor: '#FEF3C7', color: '#92400E', borderLeft: '3px solid #F59E0B' }
+                      : isPending
+                      ? { backgroundColor: '#FEFCE8', color: '#78350F', borderLeft: '3px solid #FBBF24' }
+                      : { backgroundColor: bgVar, color: fgVar, borderLeft: `3px solid ${fgVar}` }
+                    return (
+                      <div
+                        key={s.id}
+                        className="flex items-center gap-2 rounded-lg pl-2 pr-2 py-1 text-xs"
+                        style={style}
+                      >
+                        <span className={isOpen || isPending ? 'font-medium' : 'font-semibold'}>
+                          {isOpen ? '🔔 募集中' : (s.staff?.name ?? '')}
+                        </span>
+                        <span className="tabular-nums opacity-80">
+                          {s.start_time.slice(0, 5)}〜{s.end_time.slice(0, 5)}
+                        </span>
+                        {!isOpen && usesLocation && (
+                          <span className="text-[10px]">{meta.emoji} {meta.label}</span>
+                        )}
+                        {!isOpen && !usesLocation && s.staff?.job_type && (
+                          <span className="text-[10px] opacity-80">
+                            ({JOB_LABEL[s.staff.job_type]})
+                          </span>
+                        )}
+                        {isPending && <span className="ml-auto text-[10px] text-yellow-600">申請中</span>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      )}
 
       {selectedDate && (
         <div className="bg-white rounded-2xl shadow-sm p-4 mb-4 space-y-4">
