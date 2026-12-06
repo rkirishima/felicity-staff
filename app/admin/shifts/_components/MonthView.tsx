@@ -15,6 +15,7 @@ type Props = {
   locationFilter: 'all' | ShiftLocation
   staffFilter: 'all' | string
   selectedDate: string | null
+  highlightedRequest?: ShiftRow | null
   onSelectDate: (d: string | null) => void
   onEditShift: (shift: ShiftRow) => void
   onAddAt: (date: string) => void
@@ -34,6 +35,7 @@ export default function MonthView({
   locationFilter,
   staffFilter,
   selectedDate,
+  highlightedRequest,
   onSelectDate,
   onEditShift,
   onAddAt,
@@ -147,6 +149,8 @@ export default function MonthView({
           const data = byDate[dateStr] ?? { displayed: [], totalCount: 0, shortages: [] }
           const visibleShifts = data.displayed.slice(0, maxCellRows)
           const overflow = data.displayed.length - visibleShifts.length
+          const highlightHere = highlightedRequest && highlightedRequest.date === dateStr ? highlightedRequest : null
+          const highlightStaff = highlightHere && highlightHere.staff_id ? staffMap[highlightHere.staff_id] : null
           const dayNumColor = !isCurrentMonth
             ? 'text-stone-300'
             : isHoliday || dow === 0
@@ -212,6 +216,20 @@ export default function MonthView({
                       className="text-[10px] text-stone-500 pl-1 cursor-pointer hover:text-stone-700"
                     >
                       +{overflow}件
+                    </div>
+                  )}
+                  {highlightHere && (
+                    <div
+                      className="rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-2 border-dashed"
+                      style={{
+                        borderColor: `var(--loc-${locationOf(highlightHere)}-fg)`,
+                        color: `var(--loc-${locationOf(highlightHere)}-fg)`,
+                      }}
+                      title={`${highlightStaff?.name ?? ''} 希望 ${fmtTime(highlightHere.start_time)}–${fmtTime(highlightHere.end_time)}`}
+                    >
+                      <span className="font-semibold mr-1">{highlightStaff?.name.split(' ')[0] ?? ''}</span>
+                      <span className="text-[9px] opacity-70">希望</span>
+                      <span className="tabular-num ml-1">{fmtTime(highlightHere.start_time)}–{fmtTime(highlightHere.end_time)}</span>
                     </div>
                   )}
                   {data.shortages.length > 0 && (

@@ -21,6 +21,7 @@ import PayrollProjectionPanel from './_components/PayrollProjectionPanel'
 import ChangeHistoryDialog from './_components/ChangeHistoryDialog'
 import SwapRequestsPanel from './_components/SwapRequestsPanel'
 import MonthView from './_components/MonthView'
+import RequestsPanel from './_components/RequestsPanel'
 import type { AttendanceRow } from '@/lib/shifts/timeclock'
 import { startOfWeek, addDays, fmtDate, type ShiftRow } from './_components/shiftUtils'
 import type { RequiredHeadcountRow } from '@/lib/shifts/shortage'
@@ -88,6 +89,9 @@ export default function AdminShiftsPage() {
   // 月間表示のフィルタ (表示絞込。不足判定は全シフトを対象にする)
   const [locationFilter, setLocationFilter] = useState<'all' | ShiftLocation>('all')
   const [staffFilter, setStaffFilter] = useState<'all' | string>('all')
+  // 申請状況サイドパネル
+  const [requestsPanelOpen, setRequestsPanelOpen] = useState(false)
+  const [selectedRequest, setSelectedRequest] = useState<ShiftRow | null>(null)
   // キッチンカー一括登録（日ごとに担当・時間を変えられる）
   type BulkRow = {
     id: string
@@ -601,6 +605,26 @@ export default function AdminShiftsPage() {
               </button>
             </div>
             <div className="flex items-center gap-2 ml-auto">
+              {viewMode === 'month' && (() => {
+                const monthStr = `${y}-${String(m + 1).padStart(2, '0')}`
+                const openCount = (pending as ShiftRow[]).filter((p) => p.status === 'pending' && p.date.startsWith(monthStr)).length
+                const active = requestsPanelOpen
+                return (
+                  <button
+                    onClick={() => setRequestsPanelOpen((v) => !v)}
+                    className="px-3 py-2 rounded-xl text-sm font-semibold flex items-center gap-1"
+                    style={active ? { backgroundColor: 'var(--brand-accent)', color: '#fff' } : { border: '2px solid var(--border-soft)', backgroundColor: '#fff', color: 'var(--brand-ink)' }}
+                    aria-pressed={active}
+                  >
+                    申請状況
+                    {openCount > 0 && (
+                      <span className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full text-xs ${active ? 'bg-white text-[color:var(--brand-accent)]' : 'text-white'}`} style={!active ? { backgroundColor: 'var(--brand-accent)' } : undefined}>
+                        {openCount}
+                      </span>
+                    )}
+                  </button>
+                )
+              })()}
               <button
                 onClick={() => setHistoryOpen(true)}
                 className="px-3 py-2 rounded-xl text-sm font-semibold border-2 border-stone-200 bg-white text-stone-700"
@@ -741,36 +765,68 @@ export default function AdminShiftsPage() {
             </div>
           </div>
 
-          <MonthView
-            viewMonth={viewMonth}
-            shifts={shifts as ShiftRow[]}
-            staffList={staffList}
-            rules={rules}
-            specialBusinessDays={specialDays}
-            holidays={holidays}
-            locationFilter={locationFilter}
-            staffFilter={staffFilter}
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            onEditShift={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
-            onAddAt={(date) => { setDialogInitial({ date }); setDialogOpen(true) }}
-          />
-
-          {selectedDate && (
-            <div className="mt-4">
-              <DayDetailPanel
-                date={selectedDate}
+          <div className={requestsPanelOpen ? 'flex gap-3 items-start' : ''}>
+            <div className="flex-1 min-w-0">
+              <MonthView
+                viewMonth={viewMonth}
                 shifts={shifts as ShiftRow[]}
-                pending={pending as ShiftRow[]}
                 staffList={staffList}
                 rules={rules}
                 specialBusinessDays={specialDays}
-                attendance={attendance}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onCandidatePicked={() => { loadShifts() }}
+                holidays={holidays}
+                locationFilter={locationFilter}
+                staffFilter={staffFilter}
+                selectedDate={selectedDate}
+                highlightedRequest={selectedRequest}
+                onSelectDate={(d) => {
+                  setSelectedDate(d)
+                  // Selecting a date clears any lingering request highlight.
+                  if (d !== selectedRequest?.date) setSelectedRequest(null)
+                }}
+                onEditShift={(shift) => { setDialogInitial({ shift }); setDialogOpen(true) }}
+                onAddAt={(date) => { setDialogInitial({ date }); setDialogOpen(true) }}
               />
+
+              {selectedDate && (
+                <div className="mt-4">
+                  <DayDetailPanel
+                    date={selectedDate}
+                    shifts={shifts as ShiftRow[]}
+                    pending={pending as ShiftRow[]}
+                    staffList={staffList}
+                    rules={rules}
+                    specialBusinessDays={specialDays}
+                    attendance={attendance}
+                    onOpenSettings={() => setSettingsOpen(true)}
+                    onCandidatePicked={() => { loadShifts() }}
+                  />
+                </div>
+              )}
             </div>
-          )}
+
+            {requestsPanelOpen && (
+              <RequestsPanel
+                open={requestsPanelOpen}
+                onClose={() => { setRequestsPanelOpen(false); setSelectedRequest(null) }}
+                viewMonth={viewMonth}
+                pending={pending as ShiftRow[]}
+                shifts={shifts as ShiftRow[]}
+                staffList={staffList}
+                selectedDate={selectedDate}
+                selectedRequestId={selectedRequest?.id ?? null}
+                onSelectRequest={(req) => {
+                  setSelectedRequest(req)
+                  if (req) setSelectedDate(req.date)
+                }}
+                onCancelDateFilter={() => setSelectedDate(null)}
+                onReflected={() => {
+                  loadPending()
+                  loadShifts()
+                  setSelectedRequest(null)
+                }}
+              />
+            )}
+          </div>
 
 
           {/* キッチンカー一括登録（日ごとに担当・時間を変えられる） */}
