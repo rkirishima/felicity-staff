@@ -1,6 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { getHolidaysOf } from 'japanese-holidays'
@@ -66,6 +66,7 @@ export default function SchedulePage() {
   const [viewMonth, setViewMonth] = useState(new Date())
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month')
   const [weekAnchor, setWeekAnchor] = useState<Date>(() => startOfWeekSun(new Date()))
+  const [onlyMine, setOnlyMine] = useState(false)
   const [holidays, setHolidays] = useState<Record<string, string>>({})
   const [specialDays, setSpecialDays] = useState<string[]>([])
   const [deadlineSettings, setDeadlineSettings] = useState<ShiftDeadlineSettings>({ deadlines: {}, lateAllow: {} })
@@ -76,6 +77,14 @@ export default function SchedulePage() {
   const [pinError, setPinError] = useState(false)
   const supabase = createClient()
   const isAdmin = authStaff?.role === 'admin'
+
+  // カレンダー表示用の shifts（「自分だけ」フィルタ適用）
+  // ※詳細パネル（selectedDate）では文脈のため全員のシフトを引き続き表示する。
+  const visibleShifts = useMemo(() => (
+    onlyMine && authStaff
+      ? shifts.filter((s) => s.staff_id === authStaff.id)
+      : shifts
+  ), [shifts, onlyMine, authStaff])
 
   useEffect(() => {
     // adminセッション優先
@@ -364,8 +373,8 @@ export default function SchedulePage() {
         </div>
       </div>
 
-      {/* 月間 / 週間 切り替え + 今日/今週ジャンプ */}
-      <div className="flex items-center gap-2 mb-3">
+      {/* 月間 / 週間 切り替え + 自分だけ + 今日/今週ジャンプ */}
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
         <div className="inline-flex p-0.5 bg-white rounded-xl shadow-sm">
           <button
             onClick={() => { setViewMode('month'); setSelectedDate(null) }}
@@ -380,6 +389,17 @@ export default function SchedulePage() {
             週間
           </button>
         </div>
+        {authStaff && (
+          <button
+            onClick={() => setOnlyMine((v) => !v)}
+            className={'text-xs px-3 py-1 rounded-lg shadow-sm transition-all ' + (
+              onlyMine ? 'bg-teal-600 text-white' : 'bg-white text-stone-500'
+            )}
+            title="自分のシフトだけ表示"
+          >
+            {onlyMine ? `👤 ${authStaff.name.split(' ')[0]}だけ` : '👥 全員'}
+          </button>
+        )}
         <button
           onClick={() => {
             if (viewMode === 'month') setViewMonth(new Date())
@@ -455,7 +475,7 @@ export default function SchedulePage() {
               </div>
             )
           }
-          const dayShifts = shifts.filter(s => s.date === dateStr)
+          const dayShifts = visibleShifts.filter(s => s.date === dateStr)
           const approvedShifts = dayShifts.filter(s => s.status === 'approved')
           const pendingShifts = dayShifts.filter(s => s.status === 'pending')
           const isSelected = selectedDate === dateStr
@@ -528,7 +548,7 @@ export default function SchedulePage() {
           const closed = isRegularClosedDay(dateStr)
           const isToday = dateStr === todayStr
           const isSelected = selectedDate === dateStr
-          const dayShifts = shifts.filter((s) => s.date === dateStr).sort((a, b) => a.start_time.localeCompare(b.start_time))
+          const dayShifts = visibleShifts.filter((s) => s.date === dateStr).sort((a, b) => a.start_time.localeCompare(b.start_time))
           return (
             <div
               key={dateStr}
