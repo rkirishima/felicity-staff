@@ -47,35 +47,30 @@ export default function RequestsPanel({
   const inflightRef = useRef<Set<string>>(new Set())
   const supabase = createClient()
 
-  const monthStr = useMemo(() => {
-    const y = viewMonth.getFullYear()
-    const m = String(viewMonth.getMonth() + 1).padStart(2, '0')
-    return `${y}-${m}`
-  }, [viewMonth])
-
-  const monthLabel = `${viewMonth.getFullYear()}年${viewMonth.getMonth() + 1}月`
-
   const staffMap = useMemo(() => {
     const map: Record<string, StaffRow> = {}
     for (const s of staffList) map[s.id] = s
     return map
   }, [staffList])
 
-  // Open = 'pending' status. Done = 'approved' (reflected into draft/published).
-  const monthPending = useMemo(
-    () => pending.filter((p) => p.date.startsWith(monthStr) && p.status === 'pending'),
-    [pending, monthStr],
+  // Mirror the 申請 tab: show every pending/handled request regardless of the
+  // month the calendar is currently showing. Each card already carries its
+  // own date so the admin can see what month it belongs to.
+  const allPending = useMemo(
+    () => [...pending].filter((p) => p.status === 'pending').sort((a, b) => a.date.localeCompare(b.date)),
+    [pending],
   )
-  const monthDone = useMemo(() => {
-    // "反映済み": approved shifts whose origin we can infer as a hope. We treat
-    // any approved shift in the month that mirrors a pending request we've
-    // previously flipped as done. Since we flip status in-place, the done list
-    // is pending-sourced rows that no longer have status='pending'.
-    return pending.filter((p) => p.date.startsWith(monthStr) && p.status !== 'pending')
-  }, [pending, monthStr])
+  const allDone = useMemo(
+    () => [...pending].filter((p) => p.status !== 'pending').sort((a, b) => a.date.localeCompare(b.date)),
+    [pending],
+  )
 
-  const activeList = tab === 'open' ? monthPending : monthDone
+  const activeList = tab === 'open' ? allPending : allDone
   const filteredList = selectedDate ? activeList.filter((r) => r.date === selectedDate) : activeList
+
+  // Still echo the current calendar month in the subtitle so the admin knows
+  // which month the "月全体に戻る" affordance applies to.
+  const monthLabel = `${viewMonth.getFullYear()}年${viewMonth.getMonth() + 1}月のカレンダー`
 
   const selected = pending.find((p) => p.id === selectedRequestId) ?? null
 
@@ -158,7 +153,7 @@ export default function RequestsPanel({
       <div className="px-4 pt-4 pb-3 border-b border-stone-100 flex items-start justify-between">
         <div>
           <h3 className="text-base font-bold">申請状況</h3>
-          <p className="text-xs text-stone-500 mt-0.5">{monthLabel}</p>
+          <p className="text-xs text-stone-500 mt-0.5">未対応 {allPending.length}件（{monthLabel}）</p>
         </div>
         <button onClick={onClose} aria-label="パネルを閉じる" className="text-stone-400 text-xl leading-none">×</button>
       </div>
@@ -173,7 +168,7 @@ export default function RequestsPanel({
           >
             未対応
             <span className={`ml-1.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full text-xs ${tab === 'open' ? 'text-white' : 'bg-stone-200 text-stone-600'}`} style={tab === 'open' ? { backgroundColor: 'var(--brand-accent)' } : undefined}>
-              {monthPending.length}
+              {allPending.length}
             </span>
           </button>
           <button
@@ -181,7 +176,7 @@ export default function RequestsPanel({
             className={`flex-1 py-1.5 rounded-lg text-sm font-semibold ${tab === 'done' ? 'bg-white shadow-sm' : 'text-stone-500'}`}
             style={tab === 'done' ? { color: 'var(--brand-accent)' } : undefined}
           >
-            反映済み <span className="text-xs text-stone-400">({monthDone.length})</span>
+            反映済み <span className="text-xs text-stone-400">({allDone.length})</span>
           </button>
         </div>
       </div>
@@ -200,8 +195,8 @@ export default function RequestsPanel({
           <p className="text-xs text-stone-500 text-center py-6">
             {tab === 'open'
               ? selectedDate
-                ? 'この日に該当する申請はありません'
-                : 'この月の未対応の申請はありません'
+                ? 'この日に該当する未対応の申請はありません'
+                : '未対応の申請はありません'
               : '反映済みの申請はありません'}
           </p>
         )}

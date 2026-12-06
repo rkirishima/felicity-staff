@@ -606,8 +606,9 @@ export default function AdminShiftsPage() {
             </div>
             <div className="flex items-center gap-2 ml-auto">
               {viewMode === 'month' && (() => {
-                const monthStr = `${y}-${String(m + 1).padStart(2, '0')}`
-                const openCount = (pending as ShiftRow[]).filter((p) => p.status === 'pending' && p.date.startsWith(monthStr)).length
+                // Mirror the 申請 tab: count every unaddressed hope, not just
+                // the ones on the visible calendar month.
+                const openCount = (pending as ShiftRow[]).filter((p) => p.status === 'pending').length
                 const active = requestsPanelOpen
                 return (
                   <button
