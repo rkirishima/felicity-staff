@@ -171,6 +171,13 @@ main.dark-forms textarea::placeholder {
   --loc-kitchen-bg: #EAF0FF;
   --loc-event-fg: #724083;
   --loc-event-bg: #F4EBF8;
+  /* スタッフの職種で色分け(カレンダー等) — バリスタ=コーヒーブラウン、キッチン=トマトレッド系で視覚的に区別 */
+  --job-barista-fg: #7A4A1E;
+  --job-barista-bg: #FBEEDC;
+  --job-kitchen-fg: #9A2B2B;
+  --job-kitchen-bg: #FBE4E1;
+  --job-unset-fg: #5E6B6A;
+  --job-unset-bg: #EEF1F1;
   --short-fg: #855000;
   --short-bg: #FFF4DD;
   --overlap-fg: #A32936;

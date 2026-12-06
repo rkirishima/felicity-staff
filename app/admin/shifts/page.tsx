@@ -124,7 +124,7 @@ export default function AdminShiftsPage() {
 
   useEffect(() => {
     if (!getAdminSession()) { router.replace('/admin'); return }
-    supabase.from('staff').select('id, name, role, hourly_rate, skill')
+    supabase.from('staff').select('id, name, role, hourly_rate, skill, job_type')
       .eq('active', true).not('role', 'in', '("accountant")')
       .order('name').then(({ data }) => setStaffList(data ?? []))
   }, [])
@@ -731,13 +731,27 @@ export default function AdminShiftsPage() {
               >
                 今日
               </button>
-              <div className="ml-auto flex items-center gap-3 flex-wrap text-xs text-stone-600">
-                {SHIFT_LOCATION_OPTIONS.map((loc) => (
-                  <span key={loc} className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: `var(--loc-${loc}-fg)` }} />
-                    {LOCATION_META[loc].label}
+              <div className="ml-auto flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-stone-600">
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-stone-400">背景:</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-barista-bg)', borderColor: 'var(--job-barista-fg)' }} />
+                    バリスタ
                   </span>
-                ))}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block w-3 h-3 rounded-sm border" style={{ backgroundColor: 'var(--job-kitchen-bg)', borderColor: 'var(--job-kitchen-fg)' }} />
+                    キッチン
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-stone-400">左線:</span>
+                  {SHIFT_LOCATION_OPTIONS.map((loc) => (
+                    <span key={loc} className="inline-flex items-center gap-1.5">
+                      <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: `var(--loc-${loc}-fg)` }} />
+                      {LOCATION_META[loc].label}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-3 flex-wrap text-sm">
@@ -759,9 +773,31 @@ export default function AdminShiftsPage() {
                 className="border border-stone-200 rounded-lg px-2 py-1 bg-white text-sm max-w-[160px]"
               >
                 <option value="all">全員</option>
-                {staffList.filter((s) => s.role !== 'accountant').map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
+                {(() => {
+                  const eligible = staffList.filter((s) => s.role !== 'accountant')
+                  const barista = eligible.filter((s) => s.job_type === 'barista')
+                  const kitchen = eligible.filter((s) => s.job_type === 'kitchen')
+                  const other = eligible.filter((s) => !s.job_type)
+                  return (
+                    <>
+                      {barista.length > 0 && (
+                        <optgroup label="バリスタ">
+                          {barista.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                        </optgroup>
+                      )}
+                      {kitchen.length > 0 && (
+                        <optgroup label="キッチン">
+                          {kitchen.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                        </optgroup>
+                      )}
+                      {other.length > 0 && (
+                        <optgroup label="その他">
+                          {other.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                        </optgroup>
+                      )}
+                    </>
+                  )
+                })()}
               </select>
             </div>
           </div>

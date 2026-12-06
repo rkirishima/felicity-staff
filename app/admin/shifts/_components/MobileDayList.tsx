@@ -79,17 +79,32 @@ export default function MobileDayList({ shifts, staffList, anchorDate, onChangeA
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
                   const staff = s.staff_id ? staffMap[s.staff_id] : undefined
+                  const job = staff?.job_type ?? 'unset'
                   return (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => onEdit(s)}
                       className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-stone-50"
-                      style={{ minHeight: 56 }}
+                      style={{
+                        minHeight: 56,
+                        borderLeft: `4px solid var(--job-${job}-fg)`,
+                      }}
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold truncate">{staff?.name ?? s.staffName ?? '担当未定'}</span>
+                          {staff?.job_type && (
+                            <span
+                              className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                              style={{
+                                backgroundColor: `var(--job-${job}-bg)`,
+                                color: `var(--job-${job}-fg)`,
+                              }}
+                            >
+                              {staff.job_type === 'barista' ? 'バリスタ' : 'キッチン'}
+                            </span>
+                          )}
                           {s.is_draft && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200 text-stone-600">下書き</span>
                           )}

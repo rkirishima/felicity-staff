@@ -154,10 +154,18 @@ export default function WeekView({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-3 flex-wrap text-xs text-stone-500">
-        <LegendSwatch locKey="cafe" label="カフェ" />
-        <LegendSwatch locKey="kitchen_car" label="キッチンカー" />
-        <LegendSwatch locKey="event" label="イベント" />
+      <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-stone-500">
+        <div className="flex items-center gap-2">
+          <span className="text-stone-400">背景:</span>
+          <JobSwatch jobKey="barista" label="バリスタ" />
+          <JobSwatch jobKey="kitchen" label="キッチン" />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-stone-400">左線:</span>
+          <LegendSwatch locKey="cafe" label="カフェ" />
+          <LegendSwatch locKey="kitchen_car" label="キッチンカー" />
+          <LegendSwatch locKey="event" label="イベント" />
+        </div>
         <span className="ml-auto">空欄をクリックして勤務を追加</span>
       </div>
     </div>
@@ -183,7 +191,12 @@ function StaffRowCells({
 }) {
   return (
     <>
-      <div className="cell name text-sm">
+      <div
+        className="cell name text-sm"
+        style={{
+          borderLeft: `4px solid var(--job-${staff.job_type ?? 'unset'}-fg)`,
+        }}
+      >
         {staff.name}
       </div>
       {days.map((d) => {
@@ -213,6 +226,7 @@ function StaffRowCells({
                 {shifts.map((s) => {
                   const loc = locationOf(s)
                   const meta = LOCATION_META[loc]
+                  const job = staff.job_type ?? 'unset'
                   return (
                     <button
                       key={s.id}
@@ -220,8 +234,8 @@ function StaffRowCells({
                       onClick={() => onEdit(s)}
                       className={`text-left px-1.5 py-1 rounded-md border-l-4 bar-${loc} transition-colors hover:brightness-95`}
                       style={{
-                        backgroundColor: `var(--loc-${loc}-bg)`,
-                        color: `var(--loc-${loc}-fg)`,
+                        backgroundColor: `var(--job-${job}-bg)`,
+                        color: `var(--job-${job}-fg)`,
                         borderLeftColor: `var(--loc-${loc}-fg)`,
                       }}
                     >
@@ -258,6 +272,18 @@ function LegendSwatch({ locKey, label }: { locKey: 'cafe' | 'kitchen_car' | 'eve
       <span
         className="inline-block w-3 h-3 rounded-sm"
         style={{ backgroundColor: `var(--loc-${locKey}-fg)` }}
+      />
+      {label}
+    </span>
+  )
+}
+
+function JobSwatch({ jobKey, label }: { jobKey: 'barista' | 'kitchen'; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        className="inline-block w-3 h-3 rounded-sm border"
+        style={{ backgroundColor: `var(--job-${jobKey}-bg)`, borderColor: `var(--job-${jobKey}-fg)` }}
       />
       {label}
     </span>

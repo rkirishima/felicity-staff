@@ -134,7 +134,16 @@ function Body({ onClose, onPublished, staffList }: Omit<Props, 'open'>) {
               <div className="flex items-center gap-2">
                 <span className="text-xs text-stone-500">{dateLabel}</span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-700">{kind}</span>
-                {staff && <span className="font-semibold ml-1">{staff.name}</span>}
+                {staff && (
+                  <span className="font-semibold ml-1 inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: `var(--job-${staff.job_type ?? 'unset'}-fg)` }}
+                      title={staff.job_type === 'barista' ? 'バリスタ' : staff.job_type === 'kitchen' ? 'キッチン' : ''}
+                    />
+                    {staff.name}
+                  </span>
+                )}
                 <span className={`text-[10px] px-1.5 py-0.5 rounded loc-${loc}`}>{LOCATION_META[loc].label}</span>
               </div>
               {original ? (

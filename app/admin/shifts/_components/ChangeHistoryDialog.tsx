@@ -160,12 +160,20 @@ function SnapshotCell({ label, snap, staffMap }: { label: string; snap: ShiftSna
   if (!snap) {
     return <div className="text-stone-400">{label}: （なし）</div>
   }
-  const staff = snap.staff_id ? staffMap[snap.staff_id]?.name ?? snap.staff_id : '担当未定'
+  const staffRow = snap.staff_id ? staffMap[snap.staff_id] : null
+  const staffName = staffRow?.name ?? snap.staff_id ?? '担当未定'
   const loc = (snap.location ?? 'cafe') as keyof typeof LOCATION_META
   return (
     <div className="text-stone-700">
       <div className="text-[10px] text-stone-400">{label}</div>
-      <div className="font-semibold">{staff}</div>
+      <div className="font-semibold flex items-center gap-1.5">
+        <span
+          className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+          style={{ backgroundColor: `var(--job-${staffRow?.job_type ?? 'unset'}-fg)` }}
+          title={staffRow?.job_type === 'barista' ? 'バリスタ' : staffRow?.job_type === 'kitchen' ? 'キッチン' : ''}
+        />
+        <span>{staffName}</span>
+      </div>
       <div className="tabular-num">
         {snap.date} {fmtTime(snap.start_time)}–{fmtTime(snap.end_time)}
       </div>

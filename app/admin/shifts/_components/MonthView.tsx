@@ -144,7 +144,8 @@ export default function MonthView({
           const isSelected = selectedDate === dateStr
           const isCurrentMonth = cell.isCurrentMonth
           const dow = cell.date.getDay()
-          const isCafeOff = dow === cafeClosedDow
+          const isSpecialBusiness = specialSet.has(dateStr)
+          const isCafeOff = dow === cafeClosedDow && !isSpecialBusiness
           const isHoliday = !!holidays[dateStr]
           const data = byDate[dateStr] ?? { displayed: [], totalCount: 0, shortages: [] }
           const visibleShifts = data.displayed.slice(0, maxCellRows)
@@ -165,7 +166,7 @@ export default function MonthView({
               onClick={() => onSelectDate(isSelected ? null : dateStr)}
               className={`text-left align-top border-r border-b border-[var(--border-soft)] p-1.5 min-h-[112px] transition-colors
                 ${!isCurrentMonth ? 'bg-stone-50/70' : ''}
-                ${isCafeOff && isCurrentMonth && data.displayed.length === 0 ? 'bg-stone-100' : ''}
+                ${isCafeOff ? 'bg-stone-100' : ''}
                 ${isSelected ? 'ring-2 ring-[var(--brand-accent)] ring-inset relative z-10' : ''}
               `}
               aria-pressed={isSelected}
@@ -192,18 +193,19 @@ export default function MonthView({
                     const loc = locationOf(s)
                     const staff = s.staff_id ? staffMap[s.staff_id] : undefined
                     const name = staff?.name.split(' ')[0] ?? (s.staffName ?? '')
+                    const job = staff?.job_type ?? 'unset'
                     return (
                       <div
                         key={s.id}
                         onClick={(e) => { e.stopPropagation(); onEditShift(s) }}
                         className={`cursor-pointer rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-l-[3px]`}
                         style={{
-                          backgroundColor: `var(--loc-${loc}-bg)`,
-                          color: `var(--loc-${loc}-fg)`,
+                          backgroundColor: `var(--job-${job}-bg)`,
+                          color: `var(--job-${job}-fg)`,
                           borderLeftColor: `var(--loc-${loc}-fg)`,
                           opacity: s.is_draft ? 0.7 : 1,
                         }}
-                        title={`${staff?.name ?? name} ${fmtTime(s.start_time)}–${fmtTime(s.end_time)} ${LOCATION_META[loc].label}`}
+                        title={`${staff?.name ?? name} ${fmtTime(s.start_time)}–${fmtTime(s.end_time)} ${LOCATION_META[loc].label}${staff?.job_type ? ` / ${staff.job_type === 'barista' ? 'バリスタ' : 'キッチン'}` : ''}`}
                       >
                         <span className="font-semibold mr-1 truncate">{name}</span>
                         <span className="tabular-num">{fmtTime(s.start_time)}–{fmtTime(s.end_time)}</span>
@@ -222,8 +224,8 @@ export default function MonthView({
                     <div
                       className="rounded-sm pl-1.5 pr-1 py-[1px] text-[11px] leading-tight border-2 border-dashed"
                       style={{
-                        borderColor: `var(--loc-${locationOf(highlightHere)}-fg)`,
-                        color: `var(--loc-${locationOf(highlightHere)}-fg)`,
+                        borderColor: `var(--job-${highlightStaff?.job_type ?? 'unset'}-fg)`,
+                        color: `var(--job-${highlightStaff?.job_type ?? 'unset'}-fg)`,
                       }}
                       title={`${highlightStaff?.name ?? ''} 希望 ${fmtTime(highlightHere.start_time)}–${fmtTime(highlightHere.end_time)}`}
                     >

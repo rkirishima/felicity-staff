@@ -65,7 +65,14 @@ export default function PayrollProjectionPanel({ weekAnchor, staffList, shifts }
         <div className="text-[10px] text-stone-400 font-medium text-right tabular-num">予定金額</div>
         {rows.map((r) => (
           <div key={r.staff.id} className="contents">
-            <div className="font-semibold truncate">{r.staff.name}</div>
+            <div className="font-semibold truncate flex items-center gap-1.5">
+              <span
+                className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                style={{ backgroundColor: `var(--job-${r.staff.job_type ?? 'unset'}-fg)` }}
+                title={r.staff.job_type === 'barista' ? 'バリスタ' : r.staff.job_type === 'kitchen' ? 'キッチン' : ''}
+              />
+              <span className="truncate">{r.staff.name}</span>
+            </div>
             <div className="text-right tabular-num">{r.shiftCount}</div>
             <div className="text-right tabular-num">{r.hours}h</div>
             <div className="text-right tabular-num">

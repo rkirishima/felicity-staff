@@ -223,6 +223,11 @@ export default function DayDetailPanel({
             return (
               <div key={staff.id} className="grid grid-cols-[96px_1fr] items-center gap-2">
                 <div className="text-sm font-semibold truncate flex items-center gap-1">
+                  <span
+                    className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: `var(--job-${staff.job_type ?? 'unset'}-fg)` }}
+                    title={staff.job_type === 'barista' ? 'バリスタ' : staff.job_type === 'kitchen' ? 'キッチン' : ''}
+                  />
                   <span className="truncate">{staff.name}</span>
                   {tcBadge && (
                     <span
@@ -369,7 +374,14 @@ function CandidateRow({ c, onAdd }: { c: Candidate; onAdd: () => void }) {
   return (
     <div className={`rounded-xl p-2 ${c.status === 'conflict' ? 'bg-stone-50' : primary ? 'bg-[var(--brand-accent-soft)]' : 'bg-stone-50'}`}>
       <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold">{c.staff.name}</div>
+        <div className="text-sm font-semibold flex items-center gap-1.5">
+          <span
+            className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+            style={{ backgroundColor: `var(--job-${c.staff.job_type ?? 'unset'}-fg)` }}
+            title={c.staff.job_type === 'barista' ? 'バリスタ' : c.staff.job_type === 'kitchen' ? 'キッチン' : ''}
+          />
+          <span>{c.staff.name}</span>
+        </div>
         {c.hopeInterval && (
           <div className="text-xs tabular-num text-stone-500">{c.hopeInterval.start}–{c.hopeInterval.end}</div>
         )}

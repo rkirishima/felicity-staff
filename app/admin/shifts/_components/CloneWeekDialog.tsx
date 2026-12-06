@@ -193,7 +193,14 @@ function Body({ onClose, onDone, targetWeekStart, staffList }: Omit<Props, 'open
                         className="w-4 h-4"
                       />
                       <div className="text-sm flex-1 min-w-0">
-                        <div className="font-semibold truncate">{staff?.name ?? '担当未定'}</div>
+                        <div className="font-semibold truncate flex items-center gap-1.5">
+                          <span
+                            className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: `var(--job-${staff?.job_type ?? 'unset'}-fg)` }}
+                            title={staff?.job_type === 'barista' ? 'バリスタ' : staff?.job_type === 'kitchen' ? 'キッチン' : ''}
+                          />
+                          <span className="truncate">{staff?.name ?? '担当未定'}</span>
+                        </div>
                         <div className="text-xs tabular-num">
                           {fmtTime(p.source.start_time)}–{fmtTime(p.source.end_time)}
                         </div>

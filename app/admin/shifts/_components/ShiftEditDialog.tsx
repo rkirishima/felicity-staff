@@ -212,9 +212,31 @@ function DialogBody({ open, onClose, onSaved, staffList, initial }: Props) {
             className="w-full border border-stone-200 rounded-xl px-3 py-2 text-sm bg-white"
           >
             <option value="">選択してください</option>
-            {staffList.filter((s) => s.role !== 'accountant').map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
+            {(() => {
+              const eligible = staffList.filter((s) => s.role !== 'accountant')
+              const barista = eligible.filter((s) => s.job_type === 'barista')
+              const kitchen = eligible.filter((s) => s.job_type === 'kitchen')
+              const other = eligible.filter((s) => !s.job_type)
+              return (
+                <>
+                  {barista.length > 0 && (
+                    <optgroup label="バリスタ">
+                      {barista.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                    </optgroup>
+                  )}
+                  {kitchen.length > 0 && (
+                    <optgroup label="キッチン">
+                      {kitchen.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                    </optgroup>
+                  )}
+                  {other.length > 0 && (
+                    <optgroup label="その他">
+                      {other.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                    </optgroup>
+                  )}
+                </>
+              )
+            })()}
           </select>
         </div>
 

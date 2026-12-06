@@ -15,12 +15,15 @@ export type ShiftRow = {
   isOpen?: boolean
 }
 
+export type JobType = 'barista' | 'kitchen'
+
 export type StaffRow = {
   id: string
   name: string
   role: string
   hourly_rate?: number | null
   skill?: string | null
+  job_type?: JobType | null
 }
 
 export const LOCATION_LABEL: Record<ShiftLocation, string> = {

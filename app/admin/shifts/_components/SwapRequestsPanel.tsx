@@ -92,13 +92,19 @@ export default function SwapRequestsPanel({ staffList, onChanged }: Props) {
       {!loading && rows.length === 0 && <p className="text-xs text-stone-400">保留中の依頼はありません</p>}
       <div className="space-y-2">
         {rows.map((r) => {
-          const requester = staffMap[r.requester_staff_id]?.name ?? '不明'
+          const requesterStaff = staffMap[r.requester_staff_id]
+          const requester = requesterStaff?.name ?? '不明'
           const shift = r.shift
           const d = shift ? new Date(shift.date + 'T12:00:00') : null
           const loc = shift ? locationOf(shift) : 'cafe'
           return (
             <div key={r.id} className="border border-stone-100 rounded-xl p-3 text-sm">
               <div className="flex items-center gap-2">
+                <span
+                  className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: `var(--job-${requesterStaff?.job_type ?? 'unset'}-fg)` }}
+                  title={requesterStaff?.job_type === 'barista' ? 'バリスタ' : requesterStaff?.job_type === 'kitchen' ? 'キッチン' : ''}
+                />
                 <span className="font-semibold">{requester}</span>
                 <span className="text-[10px] text-stone-400">さんが交代を希望</span>
               </div>

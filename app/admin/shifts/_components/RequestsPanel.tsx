@@ -225,6 +225,11 @@ export default function RequestsPanel({
               style={activeStyle}
             >
               <div className="flex items-center gap-2">
+                <span
+                  className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: `var(--job-${staff?.job_type ?? 'unset'}-fg)` }}
+                  title={staff?.job_type === 'barista' ? 'バリスタ' : staff?.job_type === 'kitchen' ? 'キッチン' : ''}
+                />
                 <span className="font-semibold text-sm">{staff?.name ?? '不明'}</span>
                 {active && <span className="text-[10px] text-stone-400">▼ 選択中</span>}
                 <span className="ml-auto text-[10px] text-stone-400">出勤希望</span>
